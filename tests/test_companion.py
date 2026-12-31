@@ -5862,9 +5862,25 @@ class PowerBombs(unittest.TestCase):
             self.assertRaises(ValueError, game.add_power_bombs, e)
             self.assertEqual(bytes(e.data), before)
 
+    HELD, FREE = {"g": "s", "a": 1, "id": 0x9E11, "x": 14.8, "y": 9.3}, {"g": "s", "a": 1, "id": 0x9D19, "x": 17, "y": 9}
+
+    def stand(self, a, r, there):
+        """in Pink Brinstar's Power Bomb room, which holds who has none left, or beside it"""
+        if not r.player:
+            r.player = logic.now(logic.Seed(), {"game": "sm", "have": {"morph": 1, "pb": 5}, "done": set()})
+            r.player.key = 1
+        r.where = there
+        a.shorts(r)
+        for _ in range(500):
+            a.tick(0)
+            if a.lows[1]:
+                return
+            time.sleep(.01)
+
     def test_the_button(self):
         a, s, r = screen()
         s.page, s.view = s.PAGES.index("Items"), 1
+        self.stand(a, r, self.HELD)
 
         def shows():
             a.dirty = True
@@ -5875,10 +5891,22 @@ class PowerBombs(unittest.TestCase):
                             (dict(out, have={"pb": 5, "bombs": 1}), False), (out, True)):
             r.items = items
             self.assertEqual(shows(), want, items)
+        for there, want in ((self.FREE, False), (None, False), (dict(self.HELD, a=2), False),
+                            ({"g": "z", "w": 0, "x": 15, "y": 9}, False), (self.HELD, True)):
+            r.where = there                                     # only in a place that is yellow on the map
+            self.assertEqual(shows(), want, there)
+        a.dirty = False
+        r.where = self.FREE
+        a.canvas.hits.append({"key": "old"})
+        a.tick(0)
+        self.assertNotIn("old", [h["key"] for h in a.canvas.hits])       # it is drawn anew by itself as they leave
+        r.where = self.HELD
+        a.settings["traps"] = False                             # (whether the map shows them or not)
+        self.assertTrue(shows())
         with unittest.mock.patch.object(game, "add_power_bombs", return_value=5) as add:
             s.more_bombs()
             self.assertFalse(add.called)                        # it asks first
-            self.assertIn("on the house", a.screen.body)
+            self.assertEqual(a.screen.body, "Whoops, stuck? Get 5 Power Bombs on the house.")
             a.screen.go()
             for _ in range(200):
                 a.tick(0)
@@ -5891,6 +5919,7 @@ class PowerBombs(unittest.TestCase):
 
     def test_it_says_so_when_they_run_out(self):
         a, _, r = screen()
+        self.stand(a, r, self.HELD)
         have = {"game": "sm", "have": {"pb": 5, "mail": 0}, "done": set(), "been": b"", "out": False}
         out, e = dict(have, out=True), types.SimpleNamespace(memory=lambda: None, loads=0)
 
@@ -5915,6 +5944,16 @@ class PowerBombs(unittest.TestCase):
         self.assertEqual(said(have, dict(out, game="z3")), "")
         bombs = {"pb": 5, "mail": 0, "bombs": 1}                # with Bombs they get on without
         self.assertEqual(said(dict(have, have=bombs), dict(out, have=bombs)), "")
+        r.where = self.FREE
+        self.assertEqual(said(have, out), "")                   # nor where they can get on
+        r.where = self.HELD
+        a.tick(0)
+        self.assertEqual(a.toast_text, text)                    # but once they come to such a place
+        r.where = self.FREE
+        self.assertEqual(said(have, out, have), "")
+        r.where = self.HELD
+        a.tick(0)
+        self.assertEqual(a.toast_text, "")                      # (they found some before)
         said(have, out)
         a.toast_text = ""
         r._look = lambda e: None

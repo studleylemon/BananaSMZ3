@@ -439,7 +439,6 @@ class MapView:
         self.target = None                          # a place chosen there: (world, x, y, name)
         self.going = None                           # the treasure the way is shown to: its ids
         self.way = None, [], None                   # what that was worked out for; its route.Legs, what is missing
-        self.lows = None, []                        # the same, and the places that hold who has no Power Bomb left
         self.paths = None, None, None, None         # the state and doors, the route.Route for them; from where, the way
         self.legs_done = 0
         self.last = None                            # the game they are in, whether Super Metroid, and the last room there
@@ -1550,18 +1549,10 @@ class MapView:
 
     def _shorts(self, traps):
         """the places of this area that hold who runs out of Power Bombs, as route.short() has them; not those in red"""
-        state, flags = self.room.player, self.room.g.get("flags", "")
-        if not state or not self.app.settings["traps"] or self.room.race:
+        if not self.app.settings["traps"] or self.room.race:
             return []
-        if self.lows[0] != (state.key, flags):
-            self.lows = key, was = (state.key, flags), self.lows[1]      # (as it was, until that is worked out)
-
-            def done(got):
-                if self.lows[0] == key and got != was:
-                    self.lows, self.app.dirty = (key, got), True
-            self.app.work(lambda: route.short(state, bytes.fromhex(flags)), done, lambda t: None)
         red = {t[0] for t in traps}
-        return [t for t in self.lows[1] if t[1][0] == self.area and t[0] not in red]
+        return [t for t in self.app.shorts(self.room) if t[1][0] == self.area and t[0] not in red]
 
     def _warning(self, c, at, room, box, words, color="#F03020", ink=INK):
         """the sign over a room that would hold them; a tap tells what it takes"""

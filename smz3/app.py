@@ -14,7 +14,7 @@ import zlib
 from . import emu as emu_mod
 from . import (
     battery, bird, border, credits, fanfare, finale, game, glass, hints, hotkeys, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, prizes, qr,
-    rom, summary, sync, title, tour, ui, voyage, where)
+    rom, route, summary, sync, title, tour, ui, voyage, where)
 from .ui import (BLACK, BLUE, BOTH, DARK, DIM, FAINT, GOLD, GREEN, H, INK, LINE, METROID, ORANGE, PANEL, RAISED, RED,
                  W, ZELDA)
 
@@ -72,6 +72,7 @@ class App:
         self.worn, self.cost = None, 0.02           # the theme on the screen; the seconds a picture takes
         self.players = False                        # Link and Samus are drawn, for the map
         self.note_text, self.note_until = "", 0     # an answer to a button, on the Map tab's status line
+        self.lows, self.was_stuck = (None, []), False     # shorts(), and for what; stuck() a moment ago
         self.news_text, self.news_until = "", 0     # and the items found, one after the other
         self.party = None                           # the one the fanfare is for, and since when
         self.partying = None                        # the one whose fanfare is on the panel
@@ -237,6 +238,27 @@ class App:
             self.post(lambda: (fail or self.alert)(text))
         threading.Thread(target=run, daemon=True).start()
 
+    def shorts(self, room):
+        """the places that hold who has no Power Bomb left, as route.short() has them: the map's yellow ones"""
+        state, flags = room.player, room.g.get("flags", "")
+        if not state:
+            return []
+        key = room, state.key, flags
+        if self.lows[0] != key:
+            was = self.lows[1] if self.lows[0] and self.lows[0][0] is room else []
+            self.lows = key, was                                # (as it was, until that is worked out)
+
+            def done(got):
+                if self.lows[0] == key and got != was:
+                    self.lows, self.dirty = (key, got), True
+            self.work(lambda: route.short(state, bytes.fromhex(flags)), done, lambda t: None)
+        return self.lows[1]
+
+    def stuck(self, room):
+        """whether they are in such a place now, and have none left: then the app has some more"""
+        p = room.where if room and self.game_up and room.spent else None
+        return bool(p and p["g"] == "s" and any((p["a"], round(p["x"]), round(p["y"])) in t[2] for t in self.shorts(room)))
+
     def toast(self, text, color=GOLD, seconds=3.0):
         self.toast_text, self.toast_color, self.toast_until = text, color, time.monotonic() + seconds
         self.dirty = True
@@ -307,9 +329,12 @@ class App:
                     isinstance(self.news_text, sync.News) and len(news) < fanfare.MANY:
                 self.party, self.news_until = (self.news_text, now), now + fanfare.LASTS     # (one after the other)
         r = self.room
-        if r and r.ran_out:
+        stuck = self.stuck(r)
+        if stuck != self.was_stuck:
+            self.was_stuck, self.dirty = stuck, True            # (the button on the Items page)
+        if r and r.ran_out and (stuck or not r.spent):          # (once they are where they can't get on without)
             r.ran_out = False
-            if self.game_up and r.spent:
+            if stuck:
                 self.toast("Get Power Bombs from the Item screen", GOLD, 5)
         if r and r.crossing is not None:
             to, r.crossing = r.crossing, None
@@ -3006,7 +3031,7 @@ class RoomScreen(Screen):
         self.told_key, self.told, self.told_until = key, text, time.monotonic() + 4
 
     def more_bombs(self):
-        """a pack of Power Bombs for who has used them up; not in a race"""
+        """a pack of Power Bombs for who has used them up and can't get out without; not in a race"""
         a, room = self.app, self.room
 
         def go():
@@ -3022,13 +3047,12 @@ class RoomScreen(Screen):
                 a.post(lambda: self.tell("bombs", text))
             if a.game_up and a.room is room and not room.race:
                 threading.Thread(target=run, daemon=True).start()
-        a.push(Ask(a, "Get 5 Power Bombs?", "Whoops! Looks like you ran out of Power Bombs without the Morph Ball Bomb. "
-                   "Get 5 on the house.", "Get 5", go))
+        a.push(Ask(a, "Get 5 Power Bombs?", "Whoops, stuck? Get 5 Power Bombs on the house.", "Get 5", go))
 
     def draw_things(self, c, have, metroid):
         """one game's items: its own menu, or plain tiles while that isn't drawn yet"""
         a = self.app
-        if metroid and a.game_up and self.room.spent:
+        if metroid and a.stuck(self.room):
             c.button("bombs", 12, 366, 268, 44, "Get 5 Power Bombs", self.more_bombs, size=16)
         if a.atlas.menus:
             menus.draw(c, 52, metroid, have, self.tell, (self.told_key, self.told))

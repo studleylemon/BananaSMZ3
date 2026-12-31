@@ -111,7 +111,8 @@ class Room:
         self.news = collections.deque(maxlen=200)       # items found, said once each on the panel
         self.told = set()
         self.seen = self.had = None         # what is taken in the game: at the last look, and at the last two
-        self.ran_out = False                # they have just used their last Power Bomb: for the panel to say so once
+        self.ran_out = False                # they have just used their last Power Bomb: for the panel to say so once,
+                                            # where they need one
         self.loads = 0                      # states loaded, at the last look
         self.polled = False
         self.linked = False                 # the running game is this seed and this player
@@ -484,7 +485,7 @@ class Room:
                 self.changed()
             was = self.items if self.loads == emu.loads else None
             if self.loads != emu.loads:
-                self.loads, self.seen, self.had = emu.loads, None, None
+                self.loads, self.seen, self.had, self.ran_out = emu.loads, None, None, False
             if self.rules:
                 self._taken(items["done"])
             if items != self.items:
