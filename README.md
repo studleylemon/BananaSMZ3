@@ -9,9 +9,9 @@ through samus.link. The game runs on the top screen; maps, items, hints and chat
 approachable, such as live maps that show what you can reach, hints, and warnings for rooms you could get stuck in.
 
 <p align="center">
-  <img src="docs/images/start.gif" width="24%" alt="Starting the app, making a game and playing it">
-  <img src="docs/images/tour.gif" width="24%" alt="The map's settings, items, activity, hints and players">
-  <img src="docs/images/end.gif" width="24%" alt="Beating the game, and its summary">
+  <img src="docs/images/start.gif" width="32%" alt="Starting the app, making a game and playing it">
+  <img src="docs/images/tour.gif" width="32%" alt="The map's settings, items, activity, hints and players">
+  <img src="docs/images/end.gif" width="32%" alt="Beating the game, and its summary">
 </p>
 
 [Get started](#get-started) · [Features](#features) · [Add music](#add-msu-1-music-optional) · [Hotkeys](#hotkeys) ·
@@ -117,10 +117,9 @@ You can use one pack for both games, or a different one for each. It needs a see
 - An eye that shows which item lies where, if you want to know
 
 <p align="center">
-  <img src="docs/images/dungeon.gif" width="24%" alt="Finding the way in a dungeon">
-  <img src="docs/images/route.gif" width="24%" alt="A route on Super Metroid's map, and Samus's items">
-  <img src="docs/images/dark.gif" width="24%" alt="From the Light World to the Dark World">
-  <img src="docs/images/lanmo.gif" width="24%" alt="A boss fight on both screens">
+  <img src="docs/images/dungeon.gif" width="32%" alt="Finding the way in a dungeon">
+  <img src="docs/images/route.gif" width="32%" alt="A route on Super Metroid's map, and Samus's items">
+  <img src="docs/images/dark.gif" width="32%" alt="From the Light World to the Dark World">
 </p>
 
 **Help along the way**
@@ -146,14 +145,15 @@ You can use one pack for both games, or a different one for each. It needs a see
 - A few easter eggs: keep an eye on the touch screen as you play
 
 <p align="center">
-  <img src="docs/images/item.gif" width="24%" alt="An item for another player">
-  <img src="docs/images/bird.gif" width="24%" alt="The flute's bird">
-  <img src="docs/images/boss.gif" width="24%" alt="A boss wakes up">
-  <img src="docs/images/glass.gif" width="24%" alt="The glass tunnel breaks">
-  <img src="docs/images/sword.gif" width="24%" alt="Finding the Master Sword">
-  <img src="docs/images/fairy.gif" width="24%" alt="Healed by a fairy">
-  <img src="docs/images/hand.gif" width="24%" alt="The hand from the ceiling">
-  <img src="docs/images/catfish.gif" width="24%" alt="A surprise by the pond">
+  <img src="docs/images/item.gif" width="32%" alt="An item for another player">
+  <img src="docs/images/bird.gif" width="32%" alt="The flute's bird">
+  <img src="docs/images/boss.gif" width="32%" alt="A boss wakes up">
+  <img src="docs/images/glass.gif" width="32%" alt="The glass tunnel breaks">
+  <img src="docs/images/lanmo.gif" width="32%" alt="A boss fight on both screens">
+  <img src="docs/images/sword.gif" width="32%" alt="Finding the Master Sword">
+  <img src="docs/images/fairy.gif" width="32%" alt="Healed by a fairy">
+  <img src="docs/images/hand.gif" width="32%" alt="The hand from the ceiling">
+  <img src="docs/images/catfish.gif" width="32%" alt="A surprise by the pond">
 </p>
 
 The [full guide](docs/GUIDE.md) explains each of these.
