@@ -87,30 +87,6 @@ def checks_for(table):
     return out
 
 
-# the walls to blow up on the way to a treasure of Zelda's: ("room", its number, which of its doors) or ("ow", the screen).
-# The randomizer's rules take bombs for granted. treasure -> the ways to it, each the walls on it
-_HYPE = "ow", 0x74
-BOMB = {500: [(("room", 0x10A, 0),)], 282: [(("room", 0x11D, 0),)], 277: [(("room", 0x2F, 0),)],
-        506: [(("room", 0x108, 0),)], 275: [(("room", 0x11B, 0),)], 330: [(("ow", 0x58),)],
-        319: [(("ow", 0x37),), (("room", 0x120, 0),)], 389: [(("room", 0x1A, 2),)], 344: [(_HYPE,)],
-        **{i: [(_HYPE, ("room", 0x11E, 0))] for i in (340, 341, 342, 343)},
-        **{i: [(("room", 0xFF, 1),)] for i in (262, 263)},
-        **{i: [(("ow", 0x35),)] for i in (307, 308, 309, 310, 507)}}
-# and those that the Pegasus Boots break too
-DASH = {**{i: [(("room", 0x105, 0),)] for i in (297, 298, 299)},
-        **{i: [(("room", 0x11, 0),), (("room", 0x11, 1),)] for i in (348, 349, 350)}}
-WALLS = sorted({w for ways in [*BOMB.values(), *DASH.values()] for way in ways for w in way})
-
-
-def walled(items):
-    """the treasures behind a wall that they have nothing to break with just now"""
-    have, broken = items["have"], items.get("walls", ())
-    if have.get("z3bombs", 1):
-        return set()
-    shut = BOMB if have.get("boots") else {**BOMB, **DASH}
-    return {i for i, ways in shut.items() if not any(all(w in broken for w in way) for way in ways)}
-
-
 def _z3_done(check, f0, f3c0, f410):
     """f0: $7EF000-$7EF301, f3c0: $7EF3C0-$7EF3CF, f410: $7EF410's word"""
     kind = check[0]
@@ -224,9 +200,7 @@ def read_items(mem, checks=None, saved=False):
             now, = struct.unpack("<H", mem.ram(0x7E0402, 2))
             if room < 0x140 and mem.ram(0x7E00A0, 2) == struct.pack("<H", room):
                 f0 = bytearray(f0)
-                doors, = struct.unpack("<H", mem.ram(0x7E0400, 2))      # (and the doors opened there)
-                struct.pack_into("<H", f0, room * 2,
-                                 struct.unpack_from("<H", f0, room * 2)[0] | now >> 4 | doors & 0xF000)
+                struct.pack_into("<H", f0, room * 2, struct.unpack_from("<H", f0, room * 2)[0] | now >> 4)
     else:
         z = mem.sram(0x3B40, 0x50)
         f0, f3c0 = mem.sram(0x0000, 0x302), mem.sram(0x03C0, 0x10)
@@ -249,7 +223,6 @@ def read_items(mem, checks=None, saved=False):
                 magic=1 if b(0x7B) else 0, hearts=b(0x6C) // 8, pieces=b(0x6B),
                 pendants=bin(b(0x74) & 7).count("1"), crystals=bin(b(0x7A) & 0x7F).count("1"),
                 agahnim=int(bool(f0[0x41] & 8) or f3c0[5] >= 3), pendant_bits=b(0x74) & 7, crystal_bits=b(0x7A) & 0x7F)
-    have["z3bombs"] = int(bool(b(0x43) or b(0x75)))         # (some, or some on their way)
     bigkeys = b(0x66) | b(0x67) << 8
     have["bigkeys"] = [d for d, bit in DUNGEONS if bigkeys >> bit & 1]
     maps = b(0x68) | b(0x69) << 8
@@ -258,8 +231,7 @@ def read_items(mem, checks=None, saved=False):
     done |= {i for i, c in (checks or {}).items() if _z3_done(c, f0, f3c0, f410)}
     # the quarters of each room they have been in: 8 and 4 above, 2 and 1 below
     been = bytes(b & 15 for b in f0[:0x250:2])
-    walls = {w for w in WALLS if (f0[w[1] * 2 + 1] & 0x80 >> w[2] if w[0] == "room" else f0[0x280 + w[1]] & 2)}
-    return {"game": "z3" if in_z3 else "sm", "have": have, "done": done, "been": been, "walls": walls,
+    return {"game": "z3" if in_z3 else "sm", "have": have, "done": done, "been": been,
             "out": not word(0x2C) and word(0x2E) > 0}           # (all their Power Bombs are used up)
 
 
