@@ -682,8 +682,11 @@ class MapView:
         self.cam = [z[1], z[2]]
 
     def whole(self):
+        """the world's map: of the one they are in, or are in a place of"""
         self.look()
-        self.inside, self.picking = None, False
+        self.inside, self.picking, o = None, False, self.outdoors()
+        if o and o[0] != self.world:
+            self.world, self.cam, self.chosen = o[0], None, None
 
     @staticmethod
     def places(group):

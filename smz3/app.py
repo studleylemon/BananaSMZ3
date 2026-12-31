@@ -77,6 +77,8 @@ class App:
         self.party = None                           # the one the fanfare is for, and since when
         self.partying = None                        # the one whose fanfare is on the panel
         self.dark = False                   # the player is in the Dark World, as far as the panel shows it
+        self.getting = None                 # the room whose game is being got ready, until it starts
+        self.lending = threading.Lock()     # (one at a time puts a game's music in its place)
         self.starting = None                # set once the emulator has been started, or couldn't be
         self.launch = None                  # launch.Launch: into the world, until their place is known; launch.Quick
         self.border = None                  # what surrounds a pixel-perfect picture
@@ -1332,12 +1334,16 @@ class App:
 
     def play(self, say, fail):
         room = self.room
+        if self.getting is room:                # (pressed twice)
+            return
         anew, self.anew = self.anew, False
         if self.emu.running or self.game_up:
             return
+        self.getting = room
 
         def start(got):
             path, table, rules, marks = got
+            self.getting = None if self.getting is room else self.getting
             if self.room is not room:
                 return self.unmute()
             if marks:
@@ -1409,7 +1415,9 @@ class App:
             self.make_bird(path)
             self.make_glass()
             self.border = self.make_border()
-            path = self.with_music(room, path)
+            with self.lending:
+                if self.room is room:           # (else another game may be at it already)
+                    path = self.with_music(room, path)
             with open(path, "rb") as f:         # (here, not between two pictures of the tunnel)
                 f.seek(game.CHESTS)
                 table = f.read(game.CHEST_COUNT * 3)
@@ -1423,6 +1431,7 @@ class App:
             return path, table, rules, marks
 
         def over(text):
+            self.getting = None if self.getting is room else self.getting
             self.unmute()
             fail(text)
         self.work(ready, start, over)
@@ -3000,7 +3009,7 @@ class RoomScreen(Screen):
                      kind="danger" if k == "quit" else "plain", off=k == "share" and not self.room.multiworld)
 
     def play(self):
-        if self.app.room is not self.room:      # (closed a moment ago)
+        if self.app.room is not self.room or self.app.getting is self.room:     # (closed a moment ago; pressed twice)
             return
 
         def say(t):

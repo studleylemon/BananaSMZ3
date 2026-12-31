@@ -1,6 +1,7 @@
 """MSU-1 music: the packs in the card's smz3/music, unpacking and deleting them, and lending them to a game.
 A pack is a folder of name-NUMBER.pcm files. SMZ3's numbers are Zelda's from 1 and Metroid's from 101; older packs have it the
 other way round. Those are read as what they mean, their files stay as they are."""
+import glob
 import os
 import re
 import shutil
@@ -272,7 +273,8 @@ def spot():
 
 
 def clear():
-    shutil.rmtree(spot(), ignore_errors=True)       # (links go, what they lead to stays)
+    for d in glob.glob(glob.escape(spot()) + "*"):
+        shutil.rmtree(d, ignore_errors=True)        # (links go, what they lead to stays)
 
 
 def knows(rom):
@@ -286,8 +288,12 @@ def lend(rom, tracks):
     and so do the saves: this way neither the card's pack nor the saves are touched. It takes what follows the last dot off
     a name twice, though, and SMZ3-V11.3.2-1-Me.sfc has more of them: the tracks are there under both names."""
     clear()
-    os.makedirs(spot())
-    stem = os.path.join(spot(), os.path.splitext(os.path.basename(rom))[0])
+    try:
+        os.makedirs(spot())
+        folder = spot()
+    except FileExistsError:                         # (what was there didn't go)
+        folder = tempfile.mkdtemp(prefix=os.path.basename(spot()) + "-")
+    stem = os.path.join(folder, os.path.splitext(os.path.basename(rom))[0])
     shutil.copyfile(rom, stem + ".sfc")
     for name in {stem, os.path.splitext(stem)[0]}:
         with open(name + ".msu", "wb"):

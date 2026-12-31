@@ -226,6 +226,7 @@ def until(a, so, most=3):
     end = time.monotonic() + most
     while not so() and time.monotonic() < end:
         a.tick(.01)
+        time.sleep(.002)                        # (a turn for the other threads: this backend doesn't wait)
     return bool(so())
 
 
@@ -1062,6 +1063,50 @@ class TitleScreen(unittest.TestCase):
         a.shutdown()
         self.assertEqual(said[-1], "close")
 
+    def test_play_pressed_twice_starts_one_game(self):
+        """the second press comes before the page is drawn anew: it would take the top screen from the first one's game"""
+        a, r, room = screen(music="One/t")
+        a.game_up, a.emu.proc = False, None
+        path, did, up = os.path.join(a.store.folder, "seed.sfc"), [], []
+        with open(path, "wb") as f:
+            f.write(bytes(0x600000))
+        os.makedirs(os.path.join(a.music_folder(), "One"))
+        for n in range(1, 40):
+            with open(os.path.join(a.music_folder(), "One", "t-%d.pcm" % n), "wb") as f:
+                f.write(b"MSU1" + bytes(8))
+        a.build = lambda room, say: did.append("built") or path
+        a.make_bird, a.make_glass, ready = lambda path: None, lambda: None, voyage.ready
+        voyage.ready = lambda: None                     # (they take their time)
+        self.addCleanup(setattr, voyage, "ready", ready)
+
+        def lease():                                    # (the screen can be lent once)
+            if up:
+                raise OSError(0, "The top screen can't be lent to the game")
+            up.append(1)
+        a.backend.lease, a.backend.leased = lease, lambda: None
+        a.backend.unlease = lambda: did.append("taken back") or up.clear()
+        a.emu.start = lambda rom, *x: did.append(os.path.basename(os.path.dirname(rom))) or setattr(a.emu, "proc", type(
+            "P", (), {"poll": lambda s: None, "stdin": None, "returncode": 0})())
+        real = app.logic.read_seed, app.music.knows
+        app.logic.read_seed, app.music.knows = lambda f: type("Rules", (), {"marks": {}})(), lambda rom: True
+        self.addCleanup(setattr, app.logic, "read_seed", real[0])
+        self.addCleanup(setattr, app.music, "knows", real[1])
+        self.addCleanup(app.music.clear)
+        for _ in range(3):
+            r.play()
+        self.assertTrue(until(a, lambda: "smz3ds-music" in did and a.game_up))
+        until(a, lambda: False, .5)
+        self.assertEqual((did, a.no_music), (["built", "smz3ds-music"], ""))
+        # what lies there and can't go is no reason to do without the music
+        clear, app.music.clear = app.music.clear, lambda: None
+        try:
+            again = app.music.lend(path, {1: path})
+        finally:
+            app.music.clear = clear
+        self.assertTrue(os.path.exists(again) and os.path.dirname(again) != app.music.spot())
+        app.music.clear()
+        self.assertFalse(os.path.exists(again) or os.path.exists(app.music.spot()))
+
     def test_every_start_looks_for_the_games_itself(self):
         class Sums:                                     # two files that pass for the games
             sm, z3 = b"s" * rom.SM_SIZE, b"z" * rom.Z3_SIZE
@@ -1791,6 +1836,29 @@ class Play(unittest.TestCase):
         self.assertNotIn("veil", look())
         room.resting = where.PICK                               # the next time it is there again
         self.assertIn("veil", look())
+
+    def test_world_map_goes_to_the_world_they_are_in(self):
+        a, r, room = screen()
+        m = r.map
+        dark = next(z for z in mapview.PLACES["z"] if z[0] == 1 and z[5] == "Swamp Palace")
+        for zoom in (False, True):
+            for w, out in ((1, {"g": "z", "w": 1, "x": dark[1], "y": dark[2]}), (0, {"g": "z", "w": 0, "x": 50, "y": 120})):
+                for at in (out, {"g": "z", "room": 0x28, "door": 0, "x": 32, "y": 50}):     # outside, and in a place
+                    room.outdoors, room.where = out, at
+                    m.game("z")
+                    m.set_zoom(zoom)
+                    m.inside, m.world, m.picking = "Eastern Palace", 1 - w, True
+                    a.dirty = True
+                    a.tick(0)
+                    tap(a, "world")
+                    self.assertEqual((m.world, m.inside, m.picking), (w, None, False), (zoom, at))
+                    a.dirty = True
+                    a.tick(0)
+        room.where = room.outdoors = None                       # nobody is in sight: the one that showed
+        m.world, m.picking, a.dirty = 1, True, True
+        a.tick(0)
+        tap(a, "world")
+        self.assertEqual(m.world, 1)
 
     def test_a_dungeons_big_key_map_and_compass(self):
         a, r, room = screen()
