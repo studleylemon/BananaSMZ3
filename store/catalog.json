@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.1.0/SMZ3-DS-3.1.0.zip",
-    "version": "3.1.0",
-    "sha256": "00cca59c8052c1bc2cff5aeda027a8961a26c8bbfdbc2f17c53f312f17efad20",
-    "size": 4680107,
-    "notes": "**New**\n- Dungeon maps show whether you have the big key, map and compass. Tap one to see its name.\n- \"Game over\", \"Choose where to start\" and \"Too dark to see\" now come and go with a transition.\n\n**Fixed**\n- In the Dark World, places without an item are now gray under the Reachable filter, so they stand out from what you can reach.\n- Items you walk up to in a dungeon or cave show as reachable right away."
+    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.1.1/SMZ3-DS-3.1.1.zip",
+    "version": "3.1.1",
+    "sha256": "f3c3d9bde89037d4ecbdd79175ca3be01083d569cd49d6ae763f3f88c5084ba1",
+    "size": 4680400,
+    "notes": "**Fixed**\n- The game could close right after starting when Play was pressed twice.\n- \"World map\" now opens the world you're in, also from a dungeon or cave in the Dark World."
    },
    "package": {
     "root": "smz3ds",
