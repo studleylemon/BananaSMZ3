@@ -20,6 +20,7 @@ SHOWS = (("Unopened", "All chests", "No chests", "Reachable", "Opened"),
          ("Not found", "All items", "No items", "Reachable", "Obtained"))
 CAN, OPEN = 3, 4                                # of these: what the player can get now; what they have
 NOW, SOON = "#3DF0FF", "#FF9A3D"                # its colours: now, and once a boss is beaten
+STONE = "#A79F93", ("#4C4741", "#2F2B27")       # a door's edge and inside while that filter is on, in the Dark World
 # whose an item is, by the player's number
 OTHERS = ("#FF8FC8", "#7FD8FF", "#FFC04D", "#9BE86A", "#C9A2FF", "#FF8A6B", "#5FE0C0", "#F2F27A")
 DUNGEONS = ("Hyrule Castle", "Castle Tower", "Eastern Palace", "Desert Palace", "Tower of Hera", "Palace of Darkness",
@@ -1834,8 +1835,10 @@ class MapView:
     def _tag(self, c, key, x, y, w, h):
         """a small button on a map, in the game's colours"""
         c.rect(x - 1, y - 1, w + 2, h + 2, BLACK, 5)
-        c.rect(x, y, w, h, c.th.edge, 4)
-        c.rect(x + 2, y + 2, w - 4, h - 4, INK if c.pressed == key else c.th.raised, 3)
+        # (the Dark World's own colour is all but the one of what they can get)
+        edge, inside = STONE if c.th is ui.DARK and self.show_now == CAN else (c.th.edge, c.th.raised)
+        c.rect(x, y, w, h, edge, 4)
+        c.rect(x + 2, y + 2, w - 4, h - 4, INK if c.pressed == key else inside, 3)
 
     def _entrances(self, c, k, at, s):
         """the doors and holes on a world, but for those with a mark that leads in there; beside it where they are close"""

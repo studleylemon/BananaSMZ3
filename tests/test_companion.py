@@ -2441,6 +2441,15 @@ class Play(unittest.TestCase):
         r.back()
         self.assertFalse(r.gear)
 
+    def test_a_plain_door_is_told_from_what_is_reachable(self):
+        m = screen()[1].map
+        for th, show, edge in ((ui.ZELDA, mapview.CAN, ui.ZELDA.edge), (ui.DARK, 0, ui.DARK.edge),
+                               (ui.DARK, mapview.CAN, mapview.STONE[0])):       # the Dark World's own is much like NOW
+            m.app.settings["map_show"], c = show, ui.Canvas()
+            c.th = th
+            m._tag(c, "in:0", 0, 0, 20, 20)
+            self.assertEqual(c.ops[1][5], edge)
+
     def test_the_list_of_places(self):
         a, r, room = screen()
         m = r.map
