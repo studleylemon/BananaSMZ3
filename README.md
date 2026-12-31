@@ -148,9 +148,19 @@ You can use one pack for both games, or a different one for each. It needs a see
   <img src="docs/images/item.gif" width="32%" alt="An item for another player">
   <img src="docs/images/bird.gif" width="32%" alt="The flute's bird">
   <img src="docs/images/boss.gif" width="32%" alt="A boss wakes up">
+</p>
+
+<hr>
+
+<p align="center">
   <img src="docs/images/glass.gif" width="32%" alt="The glass tunnel breaks">
   <img src="docs/images/lanmo.gif" width="32%" alt="A boss fight on both screens">
   <img src="docs/images/sword.gif" width="32%" alt="Finding the Master Sword">
+</p>
+
+<hr>
+
+<p align="center">
   <img src="docs/images/fairy.gif" width="32%" alt="Healed by a fairy">
   <img src="docs/images/hand.gif" width="32%" alt="The hand from the ceiling">
   <img src="docs/images/catfish.gif" width="32%" alt="A surprise by the pond">
