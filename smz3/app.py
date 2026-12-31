@@ -434,12 +434,14 @@ class App:
                 f.leave(now, False)
             elif foes.ends(foe, now):
                 f.leave(now, True)
+            if foe and foe[0] == "lanmo" == f.name:
+                f.follow(up.snakes, now)
             if f.gone(now) or not up:
                 self.fight, self.dirty = None, True
             elif f.settled(now) != f.still:
                 f.still, self.dirty = f.settled(now), True      # (from then on the gray is part of the page beneath)
         elif there and foes.begins(foe, now):
-            self.fight, self.dirty = foes.Fight(foe[0], now), True
+            self.fight, self.dirty = (foes.Snakes if foe[0] == "lanmo" else foes.Fight)(foe[0], now), True
         if not up or not self.settings["fanfare"]:
             self.feat = None
             if up:

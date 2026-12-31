@@ -113,6 +113,7 @@ class Room:
         self.watched = False                # the map shows
         self.alarm = None                   # when last a boss kept them waiting
         self.foe = None                     # the great one they are up against: [name, what it does, since when, last seen]
+        self.snakes = None                  # bosses.snakes()'s answer, and when
         self.fallen = None                  # the last one that went down: (name, when)
         self.shakes, self.still = 0.0, (0, 0)       # when last the ground moved; how far it is off
         self.handed = None                  # what the sleeper under the bridge gave them, as they got it: (its number, when)
@@ -430,7 +431,7 @@ class Room:
         self.trouble_at = 0.0
         self.linked = self.ran_out = False
         self.credits = None
-        self.alarm = self.foe = self.fallen = self.under = self.prized = self.handed = None
+        self.alarm = self.foe = self.snakes = self.fallen = self.under = self.prized = self.handed = None
         self.still = 0, 0
         self.prizes.clear()
         self.emu = emu
@@ -679,6 +680,9 @@ class Room:
             elif was and now - was[3] > FOE:        # (a slip, or a menu)
                 self.foe = None
                 self.changed()
+            return
+        if side == "l":
+            self.snakes = more and (more, time.monotonic())
             return
         if side == "q":
             if more != self.still:

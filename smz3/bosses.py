@@ -106,6 +106,21 @@ def foe_in_zelda(things):
     return name, "falls" if ends else "wakes" if busy_in_zelda(things) else ""
 
 
+ACROSS = 0x7E0D10, 0x10             # how far to the right each is, in its half of the room
+DUG = 256                           # pictures from the one a Lanmola dives at to the one it comes up again at
+
+
+def snakes(things, across):
+    """the Lanmolas that are alive -> {its number: (pictures until it comes up, None while it is up; how far to the right;
+    whether that is where it comes up)}, or None. things: what lies at SPRITES, across: at ACROSS"""
+    does, left, state, kind = (things[at - 0xD80:at - 0xD70] for at in (0xD80, 0xDF0, 0xDD0, 0xE20))
+    if LANMOLA not in kind:
+        return None
+    # it waits, throws up the sand where it comes up, flies in two parts, and is under the ground again
+    return {i: ({0: left[i] + DUG // 2, 1: left[i], 4: left[i] + DUG // 2}.get(does[i]), across[i], does[i] == 1)
+            for i in range(16) if kind[i] == LANMOLA and state[i] == 9 and does[i] < 5} or None
+
+
 HOBO = 0x2B
 
 

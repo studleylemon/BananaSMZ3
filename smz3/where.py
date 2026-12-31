@@ -32,7 +32,7 @@ SPECIALS = 0x09, 0x0B               # the game's states out of doors; the second
 BLOCKS = {("in", "shuts"): 4 / 60, ("in", "opens"): 2 / 60, ("out", "shuts"): 3.8 / 60, ("out", "opens"): 4 / 60}
 ASKS = (0x7E0010, 0x92), (0x7E010C, 3), (0x7E0998, 2), (0x7E079B, 9), (0x7E0AF6, 6)        # all that read() reads
 MORE = (0x7EF3CA, 1), (0x7E0E18, 1), (0x7E078D, 2), bosses.ENEMY, bosses.BEATEN, bosses.SPRITES, \
-    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE, SHAKES                   # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
+    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE, SHAKES, bosses.ACROSS                   # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
 # bosses, how far the map is on which the flute's bird is told where to; whether the room is a dark one, how many torches burn
 # there, the lamp; whether the Glass Tunnel is broken; how wide the circle around Link is; how far the ground shakes
 
@@ -47,7 +47,7 @@ def ask(emu, flag, tell=None):
     are in, as zebes.RIDES has them, or None); before that tell("b", None, whether a boss keeps them waiting);
     tell("f", None, whether the flute's bird is on its way to where they chose); tell("g", None, glass.look()); and
     tell("i", None, how they leave a place: (the seconds since the circle around Link began to close, None), or (0, the
-    room they are on the way to from another one), or None); tell("e", None, bosses.foe()); tell("q", None, how far the
+    room they are on the way to from another one), or None); tell("e", None, bosses.foe()); tell("l", None, bosses.snakes()); tell("q", None, how far the
     ground shakes: (to the side, down)); tell("u", None, under())"""
     parts = list(emu.sram_parts(flag, 2))
     got = emu.read_all(parts + list(ASKS + MORE))
@@ -64,6 +64,7 @@ def ask(emu, flag, tell=None):
         tell("e", None, (bosses.foe(got[bosses.ENEMY], got[bosses.BEATEN][area]) if got[ASKS[2]] == b"\x08\0" and area < 6 else
                          None) if game[0] else bosses.foe_in_zelda(got[bosses.SPRITES]) if b[0] == 0x07 or b[0] == 0x0E and
              got[ASKS[1]][0] == 0x07 else None)
+        tell("l", None, bosses.snakes(got[bosses.SPRITES], got[bosses.ACROSS]) if not game[0] and b[0] == 0x07 else None)
         tell("q", None, (0, 0) if game[0] or b[0] not in (0x07, 0x09, 0x0B) else struct.unpack("<2h", got[SHAKES]))
         tell("u", None, None if game[0] else under(b, got[bosses.SPRITES], got[ASKS[1]][0]))
         tell("f", None, not game[0] and b[0] == 0x0E and b[1] == 0x0A and 6 <= got[MORE[6]][0] <= 9)

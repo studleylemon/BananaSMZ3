@@ -8,11 +8,11 @@ import random
 import struct
 import zlib
 
-from . import ui
+from . import bosses, ui
 from .mapmaker import _lz, _rgb
 from .title import ease
 
-FILE = "foes-1."                    # the pictures' files; another number whenever they are made anew
+FILE = "foes-2."                    # the pictures' files; another number whenever they are made anew
 SHEETS = 0x00CFC0, 0x00D09F, 0x00D17E       # where Zelda's packed tiles are: bank, high and low byte
 NAMES = {"kraid": "Kraid", "phantoon": "Phantoon", "draygon": "Draygon", "ridley": "Ridley", "mb": "Mother Brain",
          "armos": "the Armos Knights", "lanmo": "the Lanmolas", "moldorm": "Moldorm", "aga1": "Agahnim",
@@ -22,7 +22,7 @@ METROID = "kraid", "phantoon", "draygon", "ridley", "mb"
 CAMP = "camp", "hobo", "fire"       # (the sleeper under the bridge: camp.py)
 FILES = tuple(NAMES) + ("camp", "rays", "heads")
 # for the maps of the dungeons, out of the first picture of each: the square with its head (left, top, how large)
-HEADS = {"armos": (29, 28, 32), "lanmo": (19, 77, 16), "moldorm": (30, 33, 32), "aga1": (0, 0, 32), "helma": (31, 78, 48),
+HEADS = {"armos": (29, 28, 32), "lanmo": (128, 0, 16), "moldorm": (30, 33, 32), "aga1": (0, 0, 32), "helma": (31, 78, 48),
          "arrghus": (0, 0, 54), "mothula": (0, 4, 64), "blind": (12, 1, 32), "khold": (0, 14, 32), "vitty": (26, 0, 32),
          "trinexx": (56, 96, 32)}
 HEAD = 34                           # their size here, with a dark edge
@@ -84,10 +84,10 @@ def _planes(d):
              for k in range(7, -1, -1)] for y in range(0, 16, 2)]
 
 
-def make(name, z3, sm, most=None):
+def make(name, z3, sm, most=None, what=None):
     """out of the two games as they are -> (w, h, RGBA): the pictures of one side by side; below them, as in a mirror.
-    most: only so many of them"""
-    what, zelda = recipes()[name], name not in METROID
+    most: only so many of them; what: another recipe for them"""
+    what, zelda = what or recipes()[name], name not in METROID
     place = lambda a: (a >> 16 & 0x7F) << 15 | a & 0x7FFF
     rom = z3 if zelda else sm
     if zelda:
@@ -137,12 +137,27 @@ def make(name, z3, sm, most=None):
     return w * n, h * 2, b"".join(rows) + b"".join(other)
 
 
+def snake(z3):
+    """a Lanmola's parts, for Snakes: its head, and its tail below, as they go up and on around to the right, 16 of each; then
+    what it is made of in between, and clods of earth: (w, h, RGBA)"""
+    cells = [(k, row, base[n], turn) for row, base in ((0, (0, 32, 2, 34, 4)), (1, (8, 38, 10, 36, 12))) for k in range(16)
+             for n, turn in (((k, 1) if k <= 4 else (8 - k, 3) if k <= 8 else (k - 8, 2) if k <= 12 else (16 - k, 0)),)]
+    cells += [(k, 2, t, 0) for k, t in enumerate((6, 14, 44, 46))]
+    frame = []
+    for x, y, t, turn in cells:
+        for q in range(4):
+            a, b = q & 1, q >> 1
+            frame += [x * 16 + a * 8, y * 16 + b * 8, 0, t + (a ^ turn & 1) + 16 * (b ^ turn >> 1), turn, 0]
+    w, h, px = make("lanmo", z3, None, what=dict(recipes()["lanmo"], size=(256, 48), frames=[frame]))
+    return w, h // 2, px[:w * h * 2]
+
+
 def heads(z3):
     """HEADS side by side, and gray below for those who are beaten: (w, h, RGBA)"""
     n, rows = HEAD - 2, [bytearray() for _ in range(HEAD * 2)]
     for name, (left, top, size) in HEADS.items():
-        w, h, px = make(name, z3, None, 1)
-        h //= 2
+        w, h, px = make(name, z3, None, 1) if name != "lanmo" else snake(z3)        # (its head, as it looks down)
+        h //= 1 + (name != "lanmo")
 
         def spot(x, y):                 # (as much as it covers of each of the square's own)
             x0, x1, y0, y1 = (v * size // n for v in (x, x + 1, y, y + 1))
@@ -220,6 +235,8 @@ def camp(z3):
 
 def pictures(name, z3, sm):
     """what the file of that name holds"""
+    if name == "lanmo":
+        return {"foe.lanmo": make(name, z3, sm), "snake": snake(z3)}
     return {"heads": heads(z3)} if name == "heads" else rays() if name == "rays" else camp(z3) if name == "camp" else {"foe." + name: make(name, z3, sm)}
 
 
@@ -370,6 +387,147 @@ class Fight:
         if wide < 4 or tall < 4 or left >= box[0] + box[2] or left + wide <= box[0] or top >= box[1] + box[3] or top + tall <= box[1]:
             return
         c.image("foe." + self.name, (n * w, h if flip else 0, w, h), round(left), round(top), wide, tall)
+
+
+DUG = bosses.DUG / 60.0988          # seconds that a Lanmola is under the ground in the game
+DOWN, UP = .3, .08                  # so long after it dived its head is here, and so long before it comes up it has left again
+LINKS, LAST = 7, .8                 # the parts between head and tail; how long these take to follow it out
+SWINGS = .62, .47, .32, .15         # its turns, as parts of the way
+
+
+class Snakes(Fight):
+    """the Lanmolas: while one of them is under the ground on the top screen it winds about here. It comes in over the upper
+    edge where it dived, and is out again, below the place where it comes up, just as it does. The dead come no more"""
+    def __init__(self, name, now, seed=None):
+        super().__init__(name, now, seed)
+        self.there = {}                     # its number -> a way: see _enter()
+        self.seen, self.at_, self.rate, self.drawn = None, 0, 1, now
+        self.earth = []                     # clods: (since when, x and y, how fast to the side and up, which)
+
+    def follow(self, snakes, now):
+        """snakes: sync.Room.snakes"""
+        if not snakes:
+            if now - self.at_ > 1:          # (a menu, or they have left)
+                self.seen = None
+            return
+        rows, at = snakes
+        if at == self.at_ and self.seen is not None:
+            return
+        was, self.seen = self.seen or {}, rows
+        for i, (left, x, sure) in rows.items():
+            old = was.get(i)
+            if left is not None and old and old[0] is not None and 0 < at - self.at_ < .5:
+                self.rate = max(0, min(8, (old[0] - left) / 60.0988 / (at - self.at_)))        # (as fast as the game goes)
+            way = self.there.get(i)
+            x = max(-1, min(1, (x - 128) / 96))
+            if left is None:
+                if way:
+                    way["left"] = min(way["left"], UP)
+                continue
+            left /= 60.0988
+            if left > DUG or self.over is not None:
+                continue
+            if not way or left > way["left"] + 1.5:             # (the last bit of its last way out is over)
+                if left < 1.4:
+                    continue
+                way = self.there[i] = self._enter(left, x)
+            way["real"] = left, at
+            if sure:
+                way["out"] = x
+        for i, way in self.there.items():
+            if i not in rows and way["dead"] is None:
+                way["dead"] = now
+        self.at_ = at
+
+    def _enter(self, left, x):
+        """left: the seconds until it comes up; x: where it dived, -1 to 1"""
+        r, s = self.rand, self.rand.choice((-1, 1))
+        turns = [(max(-.95, min(.95, r.uniform(.35, .95) * s * (-1) ** k)), y) for k, y in
+                 enumerate((r.uniform(-.2, .3), r.uniform(.45, .85), r.uniform(-.1, .5)))]
+        return {"left": left, "real": (left, 0), "from": left, "in": x, "out": r.uniform(-.7, .7), "turns": turns, "dead": None,
+                "size": r.choice((36, 42, 50)), "fell": False, "rose": False}
+
+    def _path(self, way, left):
+        """where its head is so long before it comes up: x, and y from -1, the upper edge, to 1"""
+        first = min(way["from"], DUG - DOWN)
+        k = (left - UP) / (first - UP)
+        if k >= 1:                          # above the edge, on its way in
+            return way["in"], -1 - (k - 1) * (first - UP) * 2.4
+        if k <= 0:
+            return way["out"], -1 + k * (first - UP) * 2.4
+        a, b, d = way["turns"]
+        points = [(1.2, way["in"], -1.8), (1, way["in"], -1), (SWINGS[0], *a), (SWINGS[1], *b), (SWINGS[2], *d),
+                  (SWINGS[3], way["out"] * .8 + d[0] * .2, -.05), (0, way["out"], -1), (-.2, way["out"], -1.8)]
+        n = next(i for i in range(1, 7) if points[i + 1][0] <= k)
+        p, u = points[n - 1:n + 3], (points[n][0] - k) / (points[n][0] - points[n + 1][0])
+        t0, t1, t2, t3 = (-q[0] for q in p)
+        out = []
+        for c in (1, 2):                    # (smooth through all of them, however far apart in time)
+            m1, m2 = (p[2][c] - p[0][c]) / (t2 - t0) * (t2 - t1), (p[3][c] - p[1][c]) / (t3 - t1) * (t2 - t1)
+            out.append((2 * u ** 3 - 3 * u ** 2 + 1) * p[1][c] + (u ** 3 - 2 * u ** 2 + u) * m1 +
+                       (3 * u ** 2 - 2 * u ** 3) * p[2][c] + (u ** 3 - u ** 2) * m2)
+        return tuple(out)
+
+    def _step(self, now):
+        dt, self.drawn = max(0, min(.2, now - self.drawn)), now
+        for i, way in list(self.there.items()):
+            left, at = way["real"]
+            true = left - self.rate * min(.5, max(0, now - at)) if way["left"] > UP or left > 1 else None
+            up = self.seen is not None and i in self.seen and self.seen[i][0] is None
+            if now - self.at_ < .5 or up:   # (else the game stands still, and so do they)
+                way["left"] -= dt * (self.rate if true is not None else 1)
+            if true is not None:
+                off = true - way["left"]
+                way["left"] += off if abs(off) > .8 else off * min(1, dt * 8)
+            if way["left"] < -LAST or way["dead"] is not None and now - way["dead"] > .7:
+                del self.there[i]
+
+    def draw(self, c, box, now):
+        self._step(now)
+        if self.over is not None and not self.there:
+            return
+        mx, half, high = box[0] + box[2] / 2, box[2] / 2 - 46, box[3]
+        for i, way in sorted(self.there.items()):
+            if way["dead"] is not None and int((now - way["dead"]) * 20) % 2:
+                continue
+            size = way["size"]
+            place = lambda left: (lambda p: (mx + p[0] * half, box[1] + (p[1] + 1) / 2 * (high - size * .2)))(self._path(way, left))
+            left, spots = way["left"], []
+            x, y = place(left)
+            ahead = place(left - .03)
+            spots.append((x, y, ahead[0] - x, ahead[1] - y))
+            gap, px, py, back = size * .62, x, y, left
+            for _ in range(90):             # the others go where it went, one after the other
+                back += .02
+                qx, qy = place(back)
+                far = math.hypot(qx - px, qy - py)
+                if far >= gap:
+                    u = gap / far
+                    nx, ny = px + (qx - px) * u, py + (qy - py) * u
+                    spots.append((nx, ny, px - nx, py - ny))
+                    px, py = nx, ny
+                    if len(spots) > LINKS + 1:
+                        break
+            for n in range(len(spots) - 1, -1, -1):
+                x, y, dx, dy = spots[n]
+                big = size if n else round(size * 1.12)
+                if y < box[1] - big or y > box[1] + high + big:
+                    continue
+                turn = round(math.atan2(dx, -dy) / math.pi * 8) % 16
+                src = (turn * 16, 0) if not n else (turn * 16, 16) if n == LINKS + 1 else (0, 32)
+                c.image("snake", (*src, 16, 16), round(x - big / 2), round(y - big / 2), big, big)
+            y = spots[0][1] - box[1]        # it breaks through the edge, in and out
+            for key, there in (("fell", y > 0 and left > 1), ("rose", y < size and left < .5)):
+                if there and not way[key]:
+                    way[key] = True
+                    self.earth += [(now, spots[0][0], self.rand.uniform(-120, 120), self.rand.uniform(-70, 60),
+                                    self.rand.choice((1, 2, 2, 3, 3)), self.rand.uniform(.7, 1.3)) for _ in range(9)]
+        self.earth = [e for e in self.earth if now - e[0] < 1.2]
+        for since, x, side, down, kind, k in self.earth:
+            u, big = now - since, round(30 * k)
+            y = box[1] + down * u + 330 * u * u
+            if y < box[1] + high + big:
+                c.image("snake", (kind * 16, 32, 16, 16), round(x + side * u - big / 2), round(y - big / 2), big, big)
 
 
 # ---- what they won -----------------------------------------------------------

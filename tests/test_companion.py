@@ -24,7 +24,7 @@ import tidy  # noqa: F401  (its temporary files go when it ends)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from smz3 import (  # noqa: E402
-    app, battery, bird, border, camp, credits, device, emu, ending, fanfare, finale, foes, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
+    app, battery, bird, border, bosses, camp, credits, device, emu, ending, fanfare, finale, foes, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
     players, prizes, rest, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
 
 PLAYS = int(os.environ.get("SMZ3_PLAYS", 7))        # what the random player's dice begin with
@@ -6376,6 +6376,67 @@ class Eggs(unittest.TestCase):
         self.assertEqual(a.note_text, "Agahnim, beaten")
         there = look("Ice Palace", 0)[0]["khold"][0]
         self.assertGreater(look("Ice Palace", 0, [424], 0)[0]["khold"][0], there)       # the chest doesn't show: in its place
+
+    def test_which_snake_is_under_the_ground(self):
+        b = bytearray(0x140)
+        put = lambda i, does, left, state=9, kind=bosses.LANMOLA: [b.__setitem__(at - 0xD80 + i, v) for at, v in (
+            (0xD80, does), (0xDF0, left), (0xDD0, state), (0xE20, kind))]
+        across = bytes(range(100, 116))
+        self.assertIsNone(bosses.snakes(b, across))
+        put(0, 0, 254), put(1, 1, 60), put(2, 4, 128)
+        self.assertEqual(bosses.snakes(b, across), {0: (382, 100, False), 1: (60, 101, True), 2: (256, 102, False)})
+        put(0, 2, 0), put(1, 3, 0), put(2, 5, 192, 6)           # two fly, one is dying
+        self.assertEqual(bosses.snakes(b, across), {0: (None, 100, False), 1: (None, 101, False)})
+
+    def snakes(self, speed=1, stop=None, dies=None, until_=9.):
+        """three that dive in turn, as the game has them -> [(when, {number: its way's seconds left}, the ways' heads)]"""
+        f, out, now, t = foes.Snakes("lanmo", 100., 3), [], 100., 0.
+        c, seen = self.canvas(), None
+        while now < 100 + until_:
+            still = stop and stop[0] <= now - 100 < stop[1]
+            t += 0 if still else speed / 60
+            rows = {}
+            for i in range(3):
+                at = (t * 60 + i * 110) % 330                   # 256 pictures below, 74 above
+                if not (dies and i == dies[0] and t > dies[1]):
+                    rows[i] = (round(256 - at) if at < 256 else None, 90 + i * 30, 128 < at < 256)
+            if not still and (seen is None or now - seen[1] > .09):
+                seen = rows, now
+            f.follow(seen, now)
+            c.ops = []
+            f.draw(c, (8, 92, 624, 264), now)
+            out.append((now - 100, {i: w["left"] for i, w in f.there.items()}, rows))
+            now += 1 / 60
+        return f, out
+
+    def canvas(self):
+        a, s, r = screen()
+        return a.canvas
+
+    def test_snakes_below_are_out_as_they_come_up(self):
+        for speed in (1, 3):
+            f, out = self.snakes(speed)
+            ups = 0
+            for (_, _, was), (t, ways, rows) in zip(out, out[1:]):
+                for i in rows:
+                    if rows[i][0] is None and was[i][0] is not None and t > 5:
+                        ups += 1
+                        self.assertLess(abs(ways[i]), .13 * speed, (speed, t))
+                    if t > 5 and rows[i][0] is None and i in ways:
+                        self.assertLess(ways[i], .3)            # (only the end of it is still there)
+            self.assertGreater(ups, 1)
+
+    def test_snakes_wait_with_the_game(self):
+        f, out = self.snakes(stop=(3, 6), until_=6)
+        a, b = (next(w for t, w, _ in out if t > at) for at in (4, 5.9))
+        self.assertTrue(a and a.keys() == b.keys())
+        self.assertTrue(all(abs(a[i] - b[i]) < .02 for i in a), (a, b))
+
+    def test_a_dead_snake_comes_no_more(self):
+        f, out = self.snakes(dies=(1, 4))
+        self.assertTrue(any(1 in w for t, w, _ in out if t < 4))
+        self.assertFalse(any(1 in w for t, w, _ in out if t > 5))
+        self.assertTrue(any(0 in w for t, w, _ in out if t > 5) and any(2 in w for t, w, _ in out if t > 5))
 
     def test_the_way_under_the_bridge(self):
         """the numbers are the game's own, from a swim there and back"""
