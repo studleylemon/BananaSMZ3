@@ -3,12 +3,15 @@ import ast
 import functools
 import heapq
 import json
+import math
 import os
 
 from . import game, halts, logic, ways
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "rooms.json"), encoding="utf-8") as _f:
     ROOMS = {int(k, 16): v for k, v in json.load(_f).items()}
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "lines.json"), encoding="utf-8") as _f:
+    LINES = {int(k): v for k, v in json.load(_f).items()}
 LATER = 5000                    # squares: a way with something in it one can't do is this much longer for each
 RIDE, WARP = 4, 40              # and what an elevator and a warp count for
 CAPS = {"red": "RedDoors", "green": "Super", "yellow": "UsePB"}
@@ -103,6 +106,44 @@ def squares(room, a, b):
     while back[out[-1]]:
         out.append(back[out[-1]])
     return out[::-1]
+
+
+def part_at(room, x, y):
+    """the part of its square, in lines.json, that who is just there is in, in squares from the room's corner; or None"""
+    r, m = ROOMS[room], LINES.get(room)
+    a, b = math.floor(x + .5), math.floor(y + .5)
+    if not m or not (0 <= a < r["w"] and 0 <= b < r["h"]):
+        return None
+    return _part(room, b * r["w"] + a, min(15, int((x + .5 - a) * 16)), min(15, int((y + .5 - b) * 16)))
+
+
+@functools.lru_cache(512)
+def _part(room, square, i, j):
+    """the same, by the square's number and the block in it"""
+    m, far = LINES[room], {}
+    all_ = [k for k, q in enumerate(m["at"]) if q == square]
+    if len(all_) < 2:
+        return all_[0] if all_ else None
+    for k in all_:
+        bits = int(m["in"][k], 16)
+        far[k] = min(abs(n // 16 - j) + abs(n % 16 - i) for n in range(256) if bits >> n & 1)
+    return min(all_, key=far.get)
+
+
+def line(room, part, point):
+    """the squares from a part of a room to a door or a treasure there, as one really goes, or None where that isn't known"""
+    m, to = LINES.get(room), spot(room, point)
+    way = m["to"].get(point) if m and part is not None else None
+    way = way.split(" ")[part] if way else "!"
+    if way == "!":
+        return None
+    w = ROOMS[room]["w"]
+    y, x = divmod(m["at"][part], w)
+    out = [(x, y)]
+    for c in way.strip("-"):
+        x, y = x + (c == "r") - (c == "l"), y + (c == "d") - (c == "u")
+        out.append((x, y))
+    return out if out[-1] == to else None
 
 
 class Route:
@@ -286,18 +327,22 @@ class Route:
         self.first = name
         return there[:-1] + on
 
-    def halt(self, a, b, here, to):
+    def halt(self, a, b, here, to, path=None):
         """from one point of a room on to the next, with something in the way that one can't do yet -> (the squares from here
-        to there, (the last of them before it, exactly where it is), or None where that isn't known)"""
+        to there, by path if that is known, (the last of them before it, exactly where it is), or None where that isn't known)"""
         room = a[0]
         climb, high, blocks = halts.HALTS.get((room, _parts[a], _parts[b]), ("", 0, ()))
-        path, stop = squares(room, here, to), None
+        known, stop = path, None
+        path = path or squares(room, here, to)
         for rule, x, y in blocks:
             if not self.ok(rule):
                 at, sq = (x / 16 - .47, y / 16 - .47), (x // 16, y // 16)
-                path = squares(room, here, sq)
-                k = len(path) - 1
-                path += squares(room, sq, to)[1:]
+                if known and sq in path:
+                    k = path.index(sq)
+                else:
+                    path = squares(room, here, sq)
+                    k = len(path) - 1
+                    path += squares(room, sq, to)[1:]
                 stop = k, sq
                 for j in (k, k - 1):                        # (in that square: on the way out of it, or into it)
                     if 0 <= j < len(path) - 1:
@@ -462,10 +507,22 @@ class Leg:
         self.at = None              # exactly where that is, between this square and the next, where it is known
 
 
-def legs(route, way, room=0, square=None):
+def _straight(route, way):
+    """a way without the points of a room that one only comes by, where nothing is missing between them"""
+    out = []
+    for k, (at, rules) in enumerate(way):
+        if out and at != ZELDA and out[-1][0] != ZELDA and k + 1 < len(way) and out[-1][0][0] == at[0] == way[k + 1][0][0] and \
+                all(map(route.ok, list(out[-1][1]) + list(rules))):
+            out[-1] = out[-1][0], list(out[-1][1]) + list(rules)
+        else:
+            out.append((at, rules))
+    return out
+
+
+def legs(route, way, room=0, square=None, part=None):
     """-> (the Legs of a way that find() found, what is missing where it stops, in words, or None).
-    room, square: where the player is, in Super Metroid"""
-    out, lack = [], None
+    room, square, part: where the player is, in Super Metroid, and part_at()"""
+    out, lack, way = [], None, _straight(route, way)
     here, there = room and tuple(square), False
     if here and way[1:] and way[0][0][0] == way[1][0][0] == room and not \
             [x for x in way[0][1] if not route.ok(x)]:
@@ -487,21 +544,29 @@ def legs(route, way, room=0, square=None):
             if last not in (None, ZELDA) and last[0] != at[0]:      # through a door, to where it lets one out
                 x, y = ROOMS[last[0]]["d"][int(last[1])][3:5]
                 here, room = (min(max(x, 0), r["w"] - 1), min(max(y, 0), r["h"] - 1)), at[0]
-            start = here
+            start, known = here, None
+            if last not in (None, ZELDA) and not (there and k == 1):    # (from the point before, or the door they come out of)
+                part = LINES.get(at[0], {"of": {}})["of"].get((last if last[0] == at[0] else at)[1])
+            elif last == ZELDA:
+                part = None
             if there and not k:
                 path = [here]
             elif here and at[0] == room:            # from where they stand, or the last point in this room
-                path = squares(room, here, to) if to else [here]
+                known = line(room, part, at[1]) if to else None
+                if known and known[0] != here:      # (a door can lie a square from where one comes out of it)
+                    known = squares(room, here, known[0])[:-1] + known
+                path = known or (squares(room, here, to) if to else [here])
             here, room = path[-1] if path else None, at[0]
             halt = None
             if here and to and leg.stop is not None and leg.mark is None and last != ZELDA and last[0] == at[0]:
-                path, halt = route.halt(last, at, start, to)
+                path, halt = route.halt(last, at, start, to, known)
             if halt:
                 leg.stop, leg.at = len(leg.cells) - 1 + halt[0], (r["x"] + halt[1][0], r["y"] + halt[1][1])
                 leg.mark = leg.stop
             if leg.stop is not None and leg.mark is None:       # (what is in the way there is somewhere between)
                 leg.mark = leg.stop + (len(path) if last != ZELDA and last[0] == at[0] else 0) // 2
-            leg.cells += [q for q in ((r["x"] + x, r["y"] + y) for x, y in path) if q != (leg.cells or [None])[-1]]
+            path = [(r["x"] + x, r["y"] + y) for x, y in path]
+            leg.cells += path[1:] if leg.cells and path and path[0] == leg.cells[-1] else path
         if lack is None:
             bad = [x for x in rules if not route.ok(x)]
             if bad:

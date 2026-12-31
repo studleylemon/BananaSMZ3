@@ -111,6 +111,7 @@ class Room:
         self.news = collections.deque(maxlen=200)       # items found, said once each on the panel
         self.told = set()
         self.seen = self.had = None         # what is taken in the game: at the last look, and at the last two
+        self.ran_out = False                # they have just used their last Power Bomb: for the panel to say so once
         self.loads = 0                      # states loaded, at the last look
         self.polled = False
         self.linked = False                 # the running game is this seed and this player
@@ -142,6 +143,12 @@ class Room:
             self._race = self.worlds, any('"race":"true"' in (w.get("settings") or "").replace(" ", "").lower()
                                           for w in self.worlds)
         return self._race[1]
+
+    @property
+    def spent(self):
+        """whether they are in Super Metroid with none left of the Power Bombs they found: the app has more, but not in a race"""
+        it = self.items
+        return bool(it and it.get("game") == "sm" and it.get("out") and not self.race)
 
     @property
     def multiworld(self):
@@ -400,7 +407,7 @@ class Room:
         self.flies = False
         self.game_error = ""
         self.trouble_at = 0.0
-        self.linked = False
+        self.linked = self.ran_out = False
         self.credits = None
         self.alarm = None
         self.emu = emu
@@ -474,12 +481,15 @@ class Room:
                 player.key = time.monotonic()        # (which one this is, for who keeps an answer)
                 self.player = player                 # (whole at once: the map is drawn meanwhile)
                 self.changed()
+            was = self.items if self.loads == emu.loads else None
             if self.loads != emu.loads:
                 self.loads, self.seen, self.had = emu.loads, None, None
             if self.rules:
                 self._taken(items["done"])
             if items != self.items:
                 self.items = items
+                if was and was.get("game") == "sm" and not was.get("out") and self.spent:      # (not as a game or a state begins)
+                    self.ran_out = True
                 self.changed()
             if self.strolled and time.monotonic() - self.saved_at > 60:
                 self.strolled, self.saved_at = False, time.monotonic()

@@ -163,6 +163,7 @@ python3 tests/test_companion.py 20            # offline tests and 20 s of random
 python3 tests/test_device.py LIBDRM_HEADERS OUT   # the device's display code on a Mac, against stand-ins
 python3 tools/bake_maps.py Z3_ROM BUILT_ROM   # smz3/data/places.json; bake_glyphs.py: the icons
 python3 tools/bake_doors.py Z3_ROM            # smz3/data/doors.json: where stairs, holes and doors lead
+python3 tools/bake_lines.py METROID_ROM       # smz3/data/lines.json: how one goes through each room, for the route's line
 python3 tools/bake_theme.py                   # the backdrops and menu letters; bake_title.py DRAWING: the title
 sh tools/package.sh                           # bananasmz3.zip, the port
 python3 tools/store.py                        # store/: the Store's zip, its catalog entry

@@ -341,6 +341,7 @@ HOLES = range(0x76, 0x82)              # of the ways in from outside, by their n
 DUSKS = 12                              # shades over the map as they go in somewhere or out
 NIGHT, STEPS = "#000001", 3             # the dark around the circle, and how high its steps are
 ROOM_LIT = 2.5          # seconds a room that was tapped is outlined, and named on the status line
+LIT = "#6BFF5A"         # the line around it: neither the way's gold nor any color of the map
 # seconds: until the old map is gone, as long as the game's circle takes; for the new one's pictures at most; until it is
 # all there; and what no way through a door takes
 DUSK, WAITS, DAWN, LOST = .3, .6, .3, 4
@@ -765,11 +766,12 @@ class MapView:
         if not p or not state or self.room.resting:
             return self.way[1:]                     # (as it was: between two rooms, say)
         room, here = (p["id"], (round(p["x"]), round(p["y"]))) if p["g"] == "s" else (0, None)     # (its square)
-        falls, point = False, None
+        falls, point, part = False, None, None
         if room in route.ROOMS:
             at = p["x"] - route.ROOMS[room]["x"], p["y"] - route.ROOMS[room]["y"]
             falls, point = route.falls_short(room, *at), route.above(room, *at)
-        for_ = room, here, falls, point, state.key, flags, self.going
+            part = route.part_at(room, *at)
+        for_ = room, here, falls, point, part, state.key, flags, self.going
         if for_ == self.way[0]:
             return self.way[1:]
         if self.paths[0] != (state.key, flags):
@@ -785,7 +787,7 @@ class MapView:
             to = next((i for i in self.going if i not in self.done), self.going[0])
             start, way = (self.going, starts), r.plan(starts, route.home(to))
             self.paths = key, r, start, way
-        legs, lack = route.legs(r, way, room, square) if way else ([], None)
+        legs, lack = route.legs(r, way, room, square, part) if way else ([], None)
         before = self.way[1]
         if len(legs) == len(before) - 1:
             self.legs_done += 1
@@ -1685,7 +1687,7 @@ class MapView:
         ox, oy = at(r["x"] - .5, r["y"] - .5)
         edge = lambda n, o: round(o + n * 8 * s)
         thick = 4 if self.zoom else 3
-        for grow, color in ((1, BLACK), (0, GOLD)):
+        for grow, color in ((1, BLACK), (0, LIT)):
             g = thick + grow
             for x, y in sorted(on):
                 a, b, d, e = edge(x, ox), edge(y, oy), edge(x + 1, ox), edge(y + 1, oy)

@@ -216,7 +216,9 @@ class Emulator:
         except OSError as e:
             self.log.close()
             raise EmuError("RetroArch didn't start: %s" % e.strerror)
-        self.slot, self.at, self.fast, self.paused, self.wram, self.sram = 0, 0, False, False, None, None
+        # (RetroArch itself begins at slot 0, and is stepped to the chosen one before anything is saved)
+        self.slot, self.at = options.get("slot", 0) % 10, 0
+        self.fast, self.paused, self.wram, self.sram = False, False, None, None
         self.held.clear()
         self.replies = queue.SimpleQueue()
         self.keys = queue.SimpleQueue()

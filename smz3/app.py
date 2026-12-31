@@ -307,6 +307,10 @@ class App:
                     isinstance(self.news_text, sync.News) and len(news) < fanfare.MANY:
                 self.party, self.news_until = (self.news_text, now), now + fanfare.LASTS     # (one after the other)
         r = self.room
+        if r and r.ran_out:
+            r.ran_out = False
+            if self.game_up and r.spent:
+                self.toast("Get Power Bombs from the Item screen", GOLD, 5)
         if r and r.crossing is not None:
             to, r.crossing = r.crossing, None
             if not to:
@@ -873,6 +877,13 @@ class App:
         """whether a closed game goes on where it was: by a state, so not in a race"""
         return bool(self.settings["resume"] and not self.race)
 
+    def step_slot(self, by):
+        """to the next slot for states, or the one before; the game begins with it the next time"""
+        self.emu.set_slot(self.emu.slot + by)
+        if self.room:
+            self.room.g["slot"] = self.emu.slot
+            self.store.save_soon()
+
     def act(self, action, down=True):
         e, s = self.emu, self.settings
         if not e.running:
@@ -911,7 +922,7 @@ class App:
             else:
                 self.did("load", "Slot %d is empty" % e.slot)
         elif action in ("slot_up", "slot_down"):
-            e.set_slot(e.slot + (1 if action == "slot_up" else -1))
+            self.step_slot(1 if action == "slot_up" else -1)
             self.flash(action)
             at = self.states().get(e.slot)
             self.did("save", "Slot %d, %s" % (e.slot, ago(at) if at else "empty"))
@@ -1308,9 +1319,9 @@ class App:
                 return broken(e)
             self.game_up, self.starting = True, threading.Event()
             room.attach(None, table, rules)         # (where they were in the last one says nothing about this)
-            options = dict(self.settings, anew=anew, border=self.border)
+            options = dict(self.settings, anew=anew, border=self.border, slot=room.g.get("slot", 0))
             if room.race:                   # (a state that is there from before stays as it is)
-                options.update(resume=False, rewind=False)
+                options.update(resume=False, rewind=False, slot=0)
             self.built_music, self.built_ways = self.chosen_music(), self.music_ways()
             self.keys.clear()
             self.leaving = self.slow = self.mute = False
@@ -2703,7 +2714,7 @@ class RoomScreen(Screen):
             if on:
                 c.rect(x if by < 0 else x + 37, 362, 48, 60, INK, 6)
             c.glyph(icon, x if by < 0 else x + 37, 362, 48, 60, BLACK if on else INK)
-            c.hit(key, x, 362, 85, 60, lambda by=by: e.set_slot(e.slot + by))
+            c.hit(key, x, 362, 85, 60, lambda by=by: a.step_slot(by))
         if off < 490:                                       # (words stay on the panel)
             c.mid(97 + off, 368, 26, "Slot %d" % e.slot, 18, INK, 1, "c")
             c.mid(97 + off, 392, 22, ago(states[e.slot]) if e.slot in states else "empty", 13,
@@ -2994,9 +3005,30 @@ class RoomScreen(Screen):
     def tell(self, key, text):
         self.told_key, self.told, self.told_until = key, text, time.monotonic() + 4
 
+    def more_bombs(self):
+        """a pack of Power Bombs for who has used them up; not in a race"""
+        a, room = self.app, self.room
+
+        def go():
+            def run():
+                try:
+                    text = "You have %d Power Bombs again" % game.add_power_bombs(a.emu)
+                    if room.items:
+                        room.items = dict(room.items, out=False)        # (the button goes at once)
+                except ValueError as e:
+                    text = str(e)
+                except Exception:               # (no answer: it closes, or RetroArch's own menu is open)
+                    text = "The game didn't answer. Try again"
+                a.post(lambda: self.tell("bombs", text))
+            if a.game_up and a.room is room and not room.race:
+                threading.Thread(target=run, daemon=True).start()
+        a.push(Ask(a, "Get 5 Power Bombs?", "For when you ran out and are stuck. The game gets them right away.", "Get 5", go))
+
     def draw_things(self, c, have, metroid):
         """one game's items: its own menu, or plain tiles while that isn't drawn yet"""
         a = self.app
+        if metroid and a.game_up and self.room.spent:
+            c.button("bombs", 12, 366, 268, 44, "Get 5 Power Bombs", self.more_bombs, size=16)
         if a.atlas.menus:
             menus.draw(c, 52, metroid, have, self.tell, (self.told_key, self.told))
             return

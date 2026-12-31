@@ -5,6 +5,7 @@ From tewtal/alttp_sm_combo_randomizer_rom (sram.asm, multiworld.asm, items.asm).
 import json
 import os
 import struct
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "data", "game.json"), encoding="utf-8") as _f:
@@ -138,6 +139,28 @@ def beaten(mem):
     return [struct.unpack_from("<H", b, at - SM_DONE)[0] == 1 for at in (SM_DONE, Z3_DONE)]
 
 
+PB, PACK = 0x7E09CE, 5          # Super Metroid's Power Bombs: how many there are, and at most; how many each pack of them holds
+
+
+def add_power_bombs(emu):
+    """gives a pack of them to who has used up all they had. -> how many there are now; raises ValueError with what is in
+    the way, in words"""
+    with emu.lock:
+        if time.monotonic() < emu.quiet_until or not emu.find_memory():
+            raise ValueError("The game is busy. Try again in a moment")
+        mem = emu.memory()
+        if mem.sram(GAME_FLAG, 2) == b"\0\0" or mem.ram(0x7E0998, 2) != b"\x08\0":
+            raise ValueError("Only while you play Super Metroid, not on its pause screen or in a door")
+        have, most = struct.unpack("<2H", mem.ram(PB, 4))
+        if have or not most:
+            raise ValueError("You still have Power Bombs" if have else "You have to find your first Power Bombs yourself")
+        new = struct.pack("<H", min(PACK, most))
+        emu.write(PB, new)
+        if emu.read(PB, 2) != new:
+            raise ValueError("That didn't work. Try again")
+        return new[0]
+
+
 def read_items(mem, checks=None, saved=False):
     """-> {'game': 'z3' or 'sm', 'have': {...}, 'done': set of location ids}, or None at the start-up screens.
     saved: neither game runs, both are read as they were saved"""
@@ -208,7 +231,8 @@ def read_items(mem, checks=None, saved=False):
     done |= {i for i, c in (checks or {}).items() if _z3_done(c, f0, f3c0, f410)}
     # the quarters of each room they have been in: 8 and 4 above, 2 and 1 below
     been = bytes(b & 15 for b in f0[:0x250:2])
-    return {"game": "z3" if in_z3 else "sm", "have": have, "done": done, "been": been}
+    return {"game": "z3" if in_z3 else "sm", "have": have, "done": done, "been": been,
+            "out": not word(0x2C) and word(0x2E) > 0}           # (all their Power Bombs are used up)
 
 
 # the tracker's tiles, eleven a row: what it is called in read_items, the name under it, its icon (or one for each

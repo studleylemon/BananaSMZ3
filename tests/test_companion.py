@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 import unittest.mock
 import zipfile
@@ -5268,6 +5269,29 @@ class Maps(unittest.TestCase):
 
 
 class Slots(unittest.TestCase):
+    def test_the_slot_stays_for_the_next_time(self):
+        a, s, r = screen()
+        a.act("slot_up")
+        a.act("slot_up")
+        tap(a, "slot_up")
+        self.assertEqual((a.emu.slot, r.g["slot"]), (3, 3))
+        tap(a, "slot_down")
+        self.assertEqual(r.g["slot"], 2)
+        d = tempfile.mkdtemp()
+        rom_path = d + "/x.sfc"
+        open(rom_path, "wb").write(bytes(0x600000))
+        e = emu.Emulator([sys.executable, os.path.join(os.path.dirname(HERE), "tools", "fake_retroarch.py")])
+        e.start(rom_path, d, {"slot": 3})
+        try:
+            self.assertEqual(e.slot, 3)
+            e.save_state()                          # (the first thing that is done: it goes there too)
+            end = time.monotonic() + 8
+            while time.monotonic() < end and not emu.state_files(d, rom_path):
+                time.sleep(0.05)
+            self.assertEqual(sorted(emu.state_files(d, rom_path)), [3])
+        finally:
+            e.stop()
+
     def test_quick_taps(self):
         d = tempfile.mkdtemp()
         rom_path = d + "/x.sfc"
@@ -5672,6 +5696,102 @@ class Hints(unittest.TestCase):
         self.assertEqual(r.page, 0)
 
 
+class PowerBombs(unittest.TestCase):
+    """five more for who is stuck: game.add_power_bombs() and its button"""
+    def emu(self, have, most, state=8, side=b"\xff\xff"):
+        ram = bytearray(0x20000)
+        struct.pack_into("<2H", ram, 0x9CE, have, most)
+        struct.pack_into("<H", ram, 0x998, state)
+        e = types.SimpleNamespace(lock=threading.RLock(), quiet_until=0, find_memory=lambda: True, data=ram)
+        e.read = lambda at, n: bytes(ram[at - 0x7E0000:at - 0x7E0000 + n])
+        e.write = lambda at, d: ram.__setitem__(slice(at - 0x7E0000, at - 0x7E0000 + len(d)), d)
+        e.memory = lambda: game.Memory(e.read, lambda at, n: side[:n])
+        return e
+
+    def test_adding(self):
+        for most, want in ((5, 5), (30, 5), (3, 3)):
+            e = self.emu(0, most)
+            before = bytes(e.data)
+            self.assertEqual(game.add_power_bombs(e), want)
+            self.assertEqual(struct.unpack_from("<2H", e.data, 0x9CE), (want, most))
+            e.data[0x9CE:0x9D0] = before[0x9CE:0x9D0]
+            self.assertEqual(bytes(e.data), before)             # and nothing else
+
+    def test_it_sees_when_there_are_none(self):
+        save = bytearray(0x8000)
+        save[game.GAME_FLAG:game.GAME_FLAG + 2], save[0x3E1:0x3E3] = b"\xff\xff", b"\xaa\x55"
+        for have, most, out in ((0, 5, True), (1, 5, False), (0, 0, False)):
+            it = game.read_items(game.Memory(self.emu(have, most).read, lambda at, n: bytes(save[at:at + n])))
+            self.assertEqual((it["game"], it["have"]["pb"], it["out"]), ("sm", most, out))
+
+    def test_not_now(self):
+        busy = self.emu(0, 5)
+        busy.quiet_until = time.monotonic() + 9                 # (a state is loading)
+        for e in (self.emu(0, 5, 0x0F), self.emu(0, 5, 0x0B), self.emu(0, 5, side=b"\0\0"), self.emu(1, 5),
+                  self.emu(5, 5), self.emu(0, 0), busy):
+            before = bytes(e.data)
+            self.assertRaises(ValueError, game.add_power_bombs, e)
+            self.assertEqual(bytes(e.data), before)
+
+    def test_the_button(self):
+        a, s, r = screen()
+        s.page, s.view = s.PAGES.index("Items"), 1
+
+        def shows():
+            a.dirty = True
+            a.tick(0)
+            return any(h["key"] == "bombs" for h in a.canvas.hits)
+        out = {"game": "sm", "have": {"pb": 5}, "done": set(), "been": b"", "out": True}
+        for items, want in ((None, False), (out, True), (dict(out, game="z3"), False), (dict(out, out=False), False), (out, True)):
+            r.items = items
+            self.assertEqual(shows(), want, items)
+        with unittest.mock.patch.object(game, "add_power_bombs", return_value=5) as add:
+            s.more_bombs()
+            self.assertFalse(add.called)                        # it asks first
+            a.screen.go()
+            for _ in range(200):
+                a.tick(0)
+                if s.told:
+                    break
+                time.sleep(.01)
+        self.assertEqual((add.call_count, s.told, shows()), (1, "You have 5 Power Bombs again", False))
+        r.items, r.worlds = out, [dict(w, settings='{"race":"true"}') for w in r.worlds]
+        self.assertFalse(shows())
+
+    def test_it_says_so_when_they_run_out(self):
+        a, _, r = screen()
+        have = {"game": "sm", "have": {"pb": 5, "mail": 0}, "done": set(), "been": b"", "out": False}
+        out, e = dict(have, out=True), types.SimpleNamespace(memory=lambda: None, loads=0)
+
+        def said(*steps):
+            """what the panel says as the game is seen like this, one after the other"""
+            a.toast_text, r.items = "", None
+            for step in steps:
+                if step == "load":
+                    e.loads += 1
+                    continue
+                with unittest.mock.patch.object(game, "read_items", return_value=step), \
+                        unittest.mock.patch.object(game, "beaten", return_value=[False, False]), \
+                        unittest.mock.patch.object(sync.ending, "running", return_value=False):
+                    r._look(e)
+                a.tick(0)
+            return a.toast_text
+        text = "Get Power Bombs from the Item screen"
+        self.assertEqual(said(have, out), text)
+        self.assertEqual(said(out), "")                         # not as a game begins
+        self.assertEqual(said(have, "load", out), "")           # nor with a state
+        self.assertEqual(said(dict(have, game="z3"), out), "")  # nor on the way in from Zelda
+        self.assertEqual(said(have, dict(out, game="z3")), "")
+        said(have, out)
+        a.toast_text = ""
+        r._look = lambda e: None
+        a.tick(0)
+        self.assertEqual(a.toast_text, "")                      # once
+        del r._look
+        r.worlds = [dict(w, settings='{"race":"true"}') for w in r.worlds]
+        self.assertEqual(said(have, out), "")
+
+
 class Route(unittest.TestCase):
     SHIP = 0x91F8, "1"
 
@@ -5781,6 +5901,37 @@ class Route(unittest.TestCase):
         cells = route.legs(r, way, 0x91F8, (4, 3))[0][-1].cells
         self.assertEqual(cells[:4], [(26, 9), (26, 10), (26, 11), (25, 11)])
         self.assertEqual(cells[-1], (21, 9))
+
+    def test_the_line_goes_where_the_openings_are(self):
+        """from where Samus stands, not by way of the nearest door; down through a floor only where it is open"""
+        r = route.Route(self.state(Morph=1, Bombs=1, PowerBomb=20, Super=20, Missile=50, Varia=1))
+        for room, x, y, want in (
+                (0x93FE, 6.1, 1.1, [(6, 1), (5, 1), (4, 1), (3, 1), (2, 1), (1, 1), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2)]),
+                (0xC98E, .1, 1.1, [(0, 1), (1, 1), (1, 2), (2, 2), (3, 2)])):
+            at = route.ROOMS[room]
+            square, part = (math.floor(x + .5), math.floor(y + .5)), route.part_at(room, x, y)
+            starts = r.start(room, square, route.falls_short(room, x, y), route.above(room, x, y))
+            legs, _ = route.legs(r, r.find(starts, (0xC98E, "i130")), room, square, part)
+            self.assertEqual(legs[0].cells, [(at["x"] + a, at["y"] + b) for a, b in want])
+
+    def test_the_lines_of_all_rooms(self):
+        """square by square, from a point's own square to the other's"""
+        route.Route(self.state())
+        self.assertEqual(set(route.LINES), set(route.ROOMS))
+        known = 0
+        for room, m in route.LINES.items():
+            r = route.ROOMS[room]
+            self.assertTrue(all(len(way.split(" ")) == len(m["at"]) == len(m["in"]) for way in m["to"].values()))
+            for p in m["to"]:
+                for part, q in enumerate(m["at"]):
+                    way = route.line(room, part, p)
+                    if way:
+                        known += 1
+                        self.assertEqual((way[0], way[-1]), ((q % r["w"], q // r["w"]), route.spot(room, p)))
+                        self.assertTrue(all(0 <= x < r["w"] and 0 <= y < r["h"] for x, y in way))
+                        self.assertTrue(all(abs(a - c) + abs(b - d) == 1 for (a, b), (c, d) in zip(way, way[1:])))
+        self.assertGreater(known, 5000)
+        self.assertEqual([route.part_at(0x93FE, *at) for at in ((-3, 0), (0, 99))], [None, None])
 
     def test_another_mark_lets_go_of_the_treasure(self):
         a, r, room = screen()
