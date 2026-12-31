@@ -5963,6 +5963,70 @@ class Route(unittest.TestCase):
                 (0xC98E, "0", "2", (), False), (0xC98E, "0", "1", (), False), (0xC98E, "1", "2", (), True)):
             self.assertEqual(way(room, a, b, *without), there, (hex(room), a, b, without))
 
+    def test_a_tap_on_a_room_tells_its_name(self):
+        """beside every mark: it is outlined as long as its name shows"""
+        a, r, room = screen()
+        m = r.map
+        room.where = None
+        def look(area, zoom, cam=None):
+            m.look()
+            m.view, m.area, m.follow, m.cam = "s", area, False, list(cam) if cam else None
+            m.set_zoom(zoom)
+            a.note_text, a.dirty = "", True
+            a.tick(0)
+        def free(area, x, y):
+            return next(((i, j) for i in range(14, 626, 2) for j in range(100, 350, 2)
+                         if m.square(i, j) == (x, y) and a._under(i, j) is None), None)
+        def tap(at):
+            a.on_touch("down", *at), a.on_touch("up", *at)
+            a.tick(0)
+            return a.note_text
+        def lines():
+            c = ui.Canvas()
+            m._outline(c, lambda x, y: (x * 24, y * 24), 3)
+            for _, _, fn, _ in c.tops:
+                fn(c)
+            return len(c.ops)
+        for id, x, y, zoom in ((0x9CB3, 4, 3, True), (0x9CB3, 1, 0, False), (0x93FE, 3, 4, True), (0x9461, 0, 0, True), (0xCFC9, 1, 3, True)):
+            q = route.ROOMS[id]
+            x, y = q["x"] + x, q["y"] + y
+            look(q["a"], zoom, (x, y))
+            self.assertEqual(lines(), 0)
+            self.assertEqual(tap(free(q["a"], x, y)), names.ROOMS[id])
+            self.assertGreater(lines(), 0)
+        a.note_until = m.app.now - 1                        # it goes with the name
+        a.tick(0)
+        self.assertEqual((a.note_text, lines()), ("", 0))
+        # one that is dragged: the room beneath the finger all the same
+        q = route.ROOMS[0x93FE]
+        look(0, True, (q["x"] + 2, q["y"] + 3))
+        a.on_touch("down", 300, 220), a.on_touch("move", 240, 200), a.on_touch("up", 240, 200)
+        a.tick(0)
+        self.assertEqual(a.note_text, "")
+        self.assertEqual(tap(free(0, q["x"] + 3, q["y"] + 4)), "West Ocean")
+        # where there is no room: nothing, and what was chosen is let go
+        m.chosen = (1,)
+        x, y = next((i, j) for i in range(14, 626, 2) for j in range(100, 350, 2)
+                    if route.room_at(0, *m.square(i, j)) is None and a._under(i, j) is None)
+        self.assertEqual((tap((x, y)), m.chosen, lines()), ("", None, 0))
+        # a mark goes before the room it lies in
+        q = next(q for q in mapview.PLACES["s"] if q[0] == 1 and len(q[4]) == 1)
+        look(1, True, q[1:3])
+        h = next(h for h in a.canvas.hits if h["key"] == "m:" + q[3])
+        x, y, w, hh = a.canvas.box(h)
+        self.assertTrue(tap((round(x + w / 2), round(y + hh / 2))).startswith(q[3]))
+        self.assertEqual((m.chosen, lines()), (tuple(q[4]), 0))
+
+    def test_the_squares_of_rooms(self):
+        self.assertEqual(route.room_at(0, 40, 2), 0x93FE)
+        for id, q in route.ROOMS.items():
+            self.assertTrue(route.shape(id), hex(id))
+            for x, y in route.shape(id):                    # (each can be found, but for those that lie in a smaller one)
+                got = route.room_at(q["a"], q["x"] + x, q["y"] + y)
+                self.assertTrue(got == id or len(route.shape(got)) <= len(route.shape(id)), hex(id))
+            self.assertTrue(any(route.room_at(q["a"], q["x"] + x, q["y"] + y) == id for x, y in route.shape(id)), names.ROOMS[id])
+        self.assertIsNone(route.room_at(0, 0, 0))
+
     def test_what_is_chosen_stays_in_the_status_line(self):
         a, r, room = screen()
         q = next(q for q in mapview.PLACES["s"] if len(q[4]) == 1)

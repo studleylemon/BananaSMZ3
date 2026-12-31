@@ -1,5 +1,6 @@
 """The way to a treasure of Super Metroid's, room by room, and how far along it the player gets with what they have."""
 import ast
+import functools
 import heapq
 import json
 import os
@@ -56,6 +57,23 @@ def falls_short(room, x, y):
 def above(room, x, y):
     """the point that ways.ABOVE tells of for who is just there, in squares from the room's corner, or None"""
     return next((p for p, x0, y0, x1, y1 in ways.ABOVE.get(room, ()) if x0 <= x <= x1 and y0 <= y <= y1), None)
+
+
+@functools.lru_cache(None)
+def shape(room):
+    """the squares of a room one can be in, from its corner: a room is seldom all of its box"""
+    r = ROOMS[room]
+    w, h, links = r["w"], r["h"], r["l"]
+    on = {(x, y) for x in range(w) for y in range(h)
+          if links[y] >> x & 1 or links[h + y] >> x & 1 or x and links[y] >> x - 1 & 1 or y and links[h + y - 1] >> x & 1}
+    on |= {tuple(d[1:3]) for d in r["d"]} | {tuple(q) for q in r["i"].values()}
+    return frozenset((x, y) for x, y in on if 0 <= x < w and 0 <= y < h)
+
+
+def room_at(area, x, y):
+    """the room on that square of an area's map, or None; the smallest where several share it"""
+    there = [k for k, r in ROOMS.items() if r["a"] == area and (x - r["x"], y - r["y"]) in shape(k)]
+    return min(there, key=lambda k: (len(shape(k)), k)) if there else None
 
 
 def squares(room, a, b):

@@ -340,6 +340,7 @@ def _dots(points, far=13):
 HOLES = range(0x76, 0x82)              # of the ways in from outside, by their numbers: one falls into these
 DUSKS = 12                              # shades over the map as they go in somewhere or out
 NIGHT, STEPS = "#000001", 3             # the dark around the circle, and how high its steps are
+ROOM_LIT = 2.5          # seconds a room that was tapped is outlined, and named on the status line
 # seconds: until the old map is gone, as long as the game's circle takes; for the new one's pictures at most; until it is
 # all there; and what no way through a door takes
 DUSK, WAITS, DAWN, LOST = .3, .6, .3, 4
@@ -428,6 +429,8 @@ class MapView:
         self.drawn = None                           # what the zoomed map was drawn around: (which, x, y)
         self.grown = None                           # while it is brought closer: Canvas.grown
         self.off = 0, 0                             # how far it has slid since, on the panel
+        self.square = None                          # a place on the panel -> the square of Super Metroid's map there
+        self.room_lit = None, 0                     # the room tapped last, and until when it is outlined
         self.strolls = None, []                     # what is kept of an area walked, and that in rows
 
     # -- the player ------------------------------------------------------
@@ -956,8 +959,14 @@ class MapView:
             self.app.note(self.count(name, ids, sm))
 
     def let_go(self):
-        """a tap beside everything: nothing is chosen any more"""
-        if self.chosen is not None:
+        """a tap beside everything: nothing is chosen any more; a room of Super Metroid's tells its name"""
+        at, room = self.app.tapped, None
+        if self.view == "s" and not self.picking and self.square and at:
+            room = route.room_at(self.area, *self.square(*at))
+        self.room_lit = room, time.monotonic() + ROOM_LIT
+        if room:
+            self.tell(names.ROOMS[room], ROOM_LIT)
+        elif self.chosen is not None:
             self.chosen = self.target = self.told = self.shown_of = None
             self.app.note_text, self.app.dirty = "", True
 
@@ -1667,6 +1676,32 @@ class MapView:
                 for j in range(3):
                     c.rect(a + (j if right else -j) * k, b - (3 - j) * k + k // 2, k, (3 - j) * 2 * k - k, "#5BE07A")
 
+    def _outline(self, c, at, s):
+        """around the room tapped last, for as long as its name shows"""
+        room, until = self.room_lit
+        if not room or route.ROOMS[room]["a"] != self.area or self.app.note_text != names.ROOMS[room]:
+            return
+        r, on, ops = route.ROOMS[room], route.shape(room), ui.Canvas()
+        ox, oy = at(r["x"] - .5, r["y"] - .5)
+        edge = lambda n, o: round(o + n * 8 * s)
+        thick = 4 if self.zoom else 3
+        for grow, color in ((1, BLACK), (0, GOLD)):
+            g = thick + grow
+            for x, y in sorted(on):
+                a, b, d, e = edge(x, ox), edge(y, oy), edge(x + 1, ox), edge(y + 1, oy)
+                more = lambda i, j: 0 if (x + i, y + j) in on else g        # (on around a corner, but not into the room)
+                for dx, dy, x0, y0, x1, y1 in (
+                        (-1, 0, a - g, b - more(-1, -1), a, e + more(-1, 1)), (1, 0, d, b - more(1, -1), d + g, e + more(1, 1)),
+                        (0, -1, a - more(-1, -1), b - g, d + more(1, -1), b), (0, 1, a - more(-1, 1), e, d + more(1, 1), e + g)):
+                    if (x + dx, y + dy) not in on:
+                        ops.rect(x0, y0, x1 - x0, y1 - y0, color)
+        ops = ops.ops
+
+        def draw(o):
+            if self.app.now < until and self.app.note_text == names.ROOMS[room]:
+                o.ops += ops
+        c.on_top(draw)
+
     def _metroid(self, c, top, h):
         me = self.glide()
         own = me if me and me[0] == ("s", self.area) else None
@@ -1703,6 +1738,7 @@ class MapView:
             for room, _, box, words in traps:
                 self._warning(c, at, room, box, "Bring " + words)
             above += c.ops[start:]
+            self._outline(c, at, s)
             return at
         if self.zoom:
             side, right = {3: (7, 7), 4: (7, 1), 5: (1, 7)}.get(self.area, (1, 1))     # (room for the names of the doors there)
@@ -1711,6 +1747,8 @@ class MapView:
         else:
             c.clip(*box)
             at = paint(c, *middle)
+        ox, oy = at(-.5, -.5)
+        self.square = lambda x, y: (math.floor((x - self.off[0] - ox) / (8 * s)), math.floor((y - self.off[1] - oy) / (8 * s)))
         if own:
             self._me(c, at, own, own[0])
         c.unclip()
