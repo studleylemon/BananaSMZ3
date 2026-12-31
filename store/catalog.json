@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.3.1/SMZ3-DS-3.3.1.zip",
-    "version": "3.3.1",
-    "sha256": "108a7797baf86b303cf71e2c12cd3d33d3dc440c4811e0cabb6a7e23d610f5e5",
-    "size": 4779384,
-    "notes": "- **Fixed**: the map is smooth again in caves and rooms with fairies or other characters\n- **Fixed**: fairies and other characters stay in their place when the map is zoomed in\n- **Changed**: the sword scenes show the sprite you play as\n- **Changed**: the hand that takes you back to the entrance stays within the map, and shows your sprite too"
+    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.3.2/SMZ3-DS-3.3.2.zip",
+    "version": "3.3.2",
+    "sha256": "d743bd905ecb16e120fcd131c428caca0d28e86da0249f3290546941e01d4e22",
+    "size": 4779569,
+    "notes": "- **Fixed**: the map stays smooth while a Great Fairy or a group of fairies is in the room"
    },
    "package": {
     "root": "smz3ds",
