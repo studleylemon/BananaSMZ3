@@ -67,3 +67,49 @@ def busy_in_zelda(things):
             at(ICE, *range(1, 32)) or at(KHOLDSTARE, 2) or          # the ice breaks, the one in it becomes three
             at(TRINEXX, 0x80, 0xFF) or                  # the shell bursts; the end
             TRINEXX in here and all(k in here and at(k, 0) for k in HEADS))
+
+
+# the great ones, for foes.py, and in Super Metroid also where Mother Brain is still in her tank
+GREAT = {0xE2BF: "kraid", 0xE4BF: "phantoon", 0xDE3F: "draygon", 0xE17F: "ridley", 0xEC7F: "mb"}
+TANK, DIES = 0x87E1, (0xAEE1, 0xB33D)
+KING = {ARMOS: "armos", LANMOLA: "lanmo", MOLDORM: "moldorm", AGAHNIM: "aga1", HELMASAUR: "helma", ARRGHUS: "arrghus",
+        MOTHULA: "mothula", BLIND: "blind", KHOLDSTARE: "khold", VITREOUS: "vitty", TRINEXX: "trinexx", GANON: "ganon"}
+
+
+def foe(enemy, beaten):
+    """busy()'s question for who it is -> (one of GREAT, "wakes", "falls" or "" while it fights), or None"""
+    kind = struct.unpack_from("<H", enemy)[0]
+    name = GREAT.get(kind)
+    if not name:
+        return None
+    at, _, falls, bit = BOSSES[kind]
+    word, = struct.unpack_from("<H", enemy, at)
+    if name == "mb":
+        if beaten & 2 or word < 0x8000 or word == TANK:
+            return None
+        falls = (DIES,)
+    elif beaten & bit:
+        return None
+    return name, "falls" if any(a <= word < b for a, b in falls) else "wakes" if busy(enemy, beaten) else ""
+
+
+def foe_in_zelda(things):
+    """the same out of SPRITES"""
+    does, state, kind = (things[at - 0xD80:at - 0xD70] for at in (0xD80, 0xDD0, 0xE20))
+    here = [i for i in range(16) if kind[i] in KING and state[i] in (4, 6, 9, 11)]
+    if not here:
+        return None
+    i = next((i for i in here if state[i] == 9), here[0])
+    name = KING[kind[i]]
+    alive = any(state[n] in (9, 11) for n in here)
+    ends = not alive or name == "aga1" and does[i] in (8, 10) or name == "trinexx" and does[i] == 0xFF
+    return name, "falls" if ends else "wakes" if busy_in_zelda(things) else ""
+
+
+HOBO = 0x2B
+
+
+def sleeper(things):
+    """what the one under the bridge does: 0 he sleeps, 1 he wakes, 2 he has it in his hand, 3 it is theirs"""
+    does, state, kind = (things[at - 0xD80:at - 0xD70] for at in (0xD80, 0xDD0, 0xE20))
+    return max((does[i] for i in range(16) if kind[i] == HOBO and state[i] == 9), default=0)

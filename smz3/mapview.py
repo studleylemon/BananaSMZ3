@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from . import ending, game, icons, keyring, mapmaker, menus, names, players, prizes, rest, route, ui, where, zebes
+from . import bird, ending, foes, game, hands, icons, keyring, mapmaker, menus, names, players, prizes, rest, route, ui, where, zebes
 from .mapmaker import MARKS, PLACES
 from .ui import BG, BLACK, DIM, GOLD, INK, PANEL, RAISED
 
@@ -67,6 +67,8 @@ class Atlas:
         self.folder = mapmaker.folder(app.store.folder)
         self.proc = None
         self.ready = self.world = self.menus = self.ending = False
+        self.foes = False               # the files of foes.py's pictures are there
+        self.kin = collections.OrderedDict()        # those that are loaded: file -> its pictures' names, None until then
         self.letters = {}               # each game's own: mapmaker.spread()'s, for the fanfare
         self.error = ""
         self.asked, self.bad = set(), set()
@@ -105,6 +107,8 @@ class Atlas:
                 self.jobs.put("menus")
             elif word[:1] == [b"ending"] and not self.ending:
                 self.jobs.put("ending")
+            elif word[:1] == [b"foes"]:
+                self.foes = True
             elif word[:1] == [b"failed"] and len(word) > 1:
                 self.bad.add(int(word[1], 16))
             self.app.changed()
@@ -180,6 +184,10 @@ class Atlas:
                     d = mapmaker.unpack(self._read(os.path.join(self.folder, ending.FILE)))
                     self.app.post(lambda d=d: self._ending(d))
                     continue
+                if job[0] == "foe":
+                    d = mapmaker.unpack(self._read(os.path.join(self.folder, foes.FILE + job[1])))
+                    self.app.post(lambda n=job[1], d=d: self._foe(n, d))
+                    continue
                 name, path, size, cave = job
                 w, h, px = mapmaker.unpack(self._read(path))[str(size)]
                 if cave:
@@ -188,7 +196,28 @@ class Atlas:
             except Exception:           # a file cut short: made again the next time
                 self.app.post(lambda j=job: self._broken(j))
 
+    def foe(self, file):
+        """whether the pictures of one of foes.FILES are there; asks for them"""
+        if self.kin.get(file):
+            self.kin.move_to_end(file)
+            return True
+        if self.foes and file not in self.kin:
+            self.kin[file] = None
+            self.jobs.put(("foe", file))
+        return False
+
+    def _foe(self, file, d):
+        for n, p in d.items():
+            self.app.backend.image(n, *p)
+        self.kin[file] = tuple(d)
+        self.kin.move_to_end(file)
+        for old in [f for f in self.kin if f in foes.NAMES][:-2]:       # (one, and the one before)
+            for n in self.kin.pop(old) or ():
+                self.app.backend.drop(n)
+
     def _broken(self, job):
+        if job and job[0] == "foe":     # (it stays without)
+            return
         try:
             path = job[1] if isinstance(job, tuple) else os.path.join(
                 self.folder, {"menus": mapmaker.MENUS, "ending": ending.FILE}.get(job, mapmaker.WORLD))
@@ -1194,8 +1223,9 @@ class MapView:
     def left_in(self, place):
         return sum(1 for i in ids_in(place) if i not in self.done)
 
-    def draw(self, c, top, h, wide=False):
-        """wide: from edge to edge"""
+    def draw(self, c, top, h, wide=False, later=False):
+        """wide: from edge to edge; later: controls() is called for what one can touch on it"""
+        self.bar, self.later = None, later
         self.box_x, self.box_w = (0, ui.W) if wide else (12, 616)
         if self.picking:
             return (self._places if self.view == "z" else self._areas)(c, top, h)
@@ -1213,7 +1243,8 @@ class MapView:
             self._metroid(c, top, h)
         elif self.inside is not None:
             self._indoors(c, top, h)
-            self._owns(c, top)
+            if not later:
+                self.controls(c, top)
         else:
             self._worlds(c, top, h)
         if self.view == "z" or self.dawn:
@@ -1228,6 +1259,13 @@ class MapView:
         if self.unseen.shows(self.app.now):
             c.on_top(lambda c: self.unseen.draw(c, self.app.now, None, self.box_x + self.box_w / 2, round(top + h / 2) - 22) and
                      self.app.animate(rush=True))
+
+    def controls(self, c, top):
+        """the towers over a place's map"""
+        if self.view == "z" and self.inside is not None and not self.picking and self.app.atlas.world:
+            if self.bar:
+                self.bar(c)
+            self._owns(c, top)
 
     def _passes(self, me, door):
         """they went through a door, or took the stairs: the old map goes first, in a circle that closes around them as in
@@ -1504,6 +1542,33 @@ class MapView:
             if self.chosen == name or led:
                 self._corners(c, x, y, 17, led=bool(led))
 
+    def _ways_on(self, c, world, at):
+        """small, on the Light World: where the ground leads into the Dark World, and where the flute's bird lands, once it
+        comes"""
+        have, app = (self.room.items or {}).get("have"), self.app
+        if world:
+            return
+        size = 18 if self.zoom else 13
+        for n, (x, y) in enumerate(hands.WARPS):
+            if n == len(hands.WARPS) - 1 and not (have or {}).get("agahnim"):
+                continue
+            x, y = map(round, at(x, y))
+            if self._seen(c, x, y, size):
+                start = len(c.ops)
+                c.image("vortex", (0, 0, 36, 36), x - size // 2, y - size // 2, size, size, True)
+                c.pin(x, y, start)
+                c.hit("vortex:%d" % n, x - 10, y - 10, 20, 20, lambda: self.tell("Warp to the Dark World"), near=True)
+        if not hands.flies(have) or self.room.race or not app.game_up or not app.backend.has_image("bird"):
+            return
+        size = 40 if self.zoom else 30
+        for n, (x, y) in enumerate(hands.LANDS):
+            x, y = map(round, at(x, y))
+            if self._seen(c, x, y, size // 2):
+                start = len(c.ops)
+                c.image("bird", (0, 2 * bird.CELL, bird.CELL, bird.CELL), x - size // 2, y - size // 2, size, size, True)
+                c.pin(x, y, start)
+                c.hit("land:%d" % n, x - 14, y - 14, 28, 28, lambda n=n: app.fly(n), near=True)
+
     def _me(self, c, at, me, key=None):
         """the player: Link or Samus in what they wear, in rings that spread. at: a place on the map -> on the panel;
         key: the map this is, if they are on it and go about there"""
@@ -1550,6 +1615,8 @@ class MapView:
                 ox, oy = round(x + w / 2 - (mx + 4) * s), round(top + h / 2 - (my + 4) * s)
                 c.image("map.z%d" % k, (0, 0, 264, 264), ox, oy, round(264 * s), round(264 * s))
                 at = lambda x, y: (ox + (x + 4) * s, oy + (y + 4) * s)
+                if not self.zoom:
+                    self._ways_on(c, k, at)
                 first, c.pins = len(c.ops), [] if self.zoom else None
                 self._marks(c, [at(z[1], z[2]) + tuple(z[3:]) for z in PLACES["z"] if z[0] == k], big=self.zoom)
                 if self.zoom:                   # (beneath the marks, though those say where they go)
@@ -1557,6 +1624,7 @@ class MapView:
                     del c.ops[first:]
                     c.pins = []
                     self._entrances(c, k, at, s)
+                    self._ways_on(c, k, at)
                     c.ops += marks
                     c.pins += pins
                 self._prizes(c, [at(z[1], z[2]) + (z[3], prizes.PLACES[z[3]]) for z in PLACES["z"]
@@ -1971,9 +2039,12 @@ class MapView:
         if bar:
             each = min(40, (h - 8) // len(floors))
             low = top + h - 4
-            for i in range(len(floors)):
-                c.hit("floor:%d" % i, edge, low - (i + 1) * each, 56, each, lambda i=i: self.pick_floor(i))
-            c.on_top(lambda c: self._floors(c, floors, edge, low, each))
+
+            def tower(c):
+                for i in range(len(floors)):
+                    c.hit("floor:%d" % i, edge, low - (i + 1) * each, 56, each, lambda i=i: self.pick_floor(i))
+                c.on_top(lambda c: self._floors(c, floors, edge, low, each))
+            self.bar = tower
 
     def _owned(self):
         """what they have of this dungeon's own: [(icon, its name, whether they have it)]"""

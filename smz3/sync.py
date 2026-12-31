@@ -12,12 +12,14 @@ import struct
 import threading
 import time
 
-from . import ending, game, logic, net, where, zebes
+from . import camp, ending, game, logic, net, where, zebes
 
 POLL = 3.0          # seconds between looks at the session
 TICK = 0.25         # and at the game's memory
 AT_ONCE = 4         # items one may take between two looks; more are a save that was loaded
 ALARM = 1.2         # a boss's word holds that long, should the next one not come
+FOE = 1.0           # so long a boss may be out of sight
+STILL = 2.0         # so long the ground may seem to stay where it is while it shakes
 WALK = 0.06         # and at where the player is, while the map shows
 
 
@@ -110,6 +112,13 @@ class Room:
         self._side = None                   # (not known yet: g["side"] is the one they were in when last seen)
         self.watched = False                # the map shows
         self.alarm = None                   # when last a boss kept them waiting
+        self.foe = None                     # the great one they are up against: [name, what it does, since when, last seen]
+        self.fallen = None                  # the last one that went down: (name, when)
+        self.shakes, self.still = 0.0, (0, 0)       # when last the ground moved; how far it is off
+        self.handed = None                  # what the sleeper under the bridge gave them, as they got it: (its number, when)
+        self.under = None                   # where.under()'s answer, and when: the sleeper's place, and the way there
+        self.prized = None                  # the bosses' prizes they had at the last look
+        self.prizes = collections.deque(maxlen=8)       # and new ones: "pendant", "crystal" or "token", and its bit
         self.unanswered = ""                # the last thing that went wrong with asking where they are
         self.news = collections.deque(maxlen=200)       # items found, said once each on the panel
         self.told = set()
@@ -132,6 +141,11 @@ class Room:
         """a boss comes, changes or goes down just now, and they have to wait for it"""
         at = self.alarm                     # (another thread sets it)
         return at is not None and time.monotonic() - at < ALARM
+
+    @property
+    def shaking(self):
+        """the ground rumbles: how far, to the side and down. (It goes to and fro all the time: what stays isn't that)"""
+        return self.still if self.still != (0, 0) and time.monotonic() - self.shakes < STILL else None
 
     @property
     def side(self):
@@ -337,6 +351,8 @@ class Room:
         self.told.add(e["id"])
         if quiet or e["to"] == e["from"]:
             return
+        if e["from"] == self.world and "location" in e and game.index_location(e["location"]) == camp.LOCATION:
+            self.handed = e["item"], time.monotonic()
         item = game.item_name(e["item"])
         if e["to"] == self.world:
             text, head = "%s found your %s" % (self.name(e["from"]), item), self.name(e["from"]) + " found your"
@@ -414,7 +430,9 @@ class Room:
         self.trouble_at = 0.0
         self.linked = self.ran_out = False
         self.credits = None
-        self.alarm = None
+        self.alarm = self.foe = self.fallen = self.under = self.prized = self.handed = None
+        self.still = 0, 0
+        self.prizes.clear()
         self.emu = emu
 
     def _game_loop(self):
@@ -489,7 +507,10 @@ class Room:
             self._reckon(items, [o[2] for o in sent])
             was = self.items if self.loads == emu.loads else None
             if self.loads != emu.loads:
-                self.loads, self.seen, self.had, self.ran_out = emu.loads, None, None, False
+                self.loads, self.seen, self.had, self.ran_out, self.prized = emu.loads, None, None, False, None
+                self.fallen = None
+                self.prizes.clear()
+            self._prized(items["have"])
             if self.rules:
                 self._taken(items["done"])
             if items != self.items:
@@ -514,6 +535,16 @@ class Room:
             self.player = player                    # (whole at once: the map is drawn meanwhile)
             self.changed()
 
+    def _prized(self, have):
+        """what the bosses gave: said once each, but not what a state or a save brings"""
+        now = {(k, bit) for k, word in (("pendant", have.get("pendant_bits", 0)), ("crystal", have.get("crystal_bits", 0)),
+                                        ("token", sum(1 << i for i, (b, _) in enumerate(game.BOSSES) if have.get(b))))
+               for bit in (1, 2, 4, 8, 16, 32, 64) if word & bit}
+        if self.prized is not None and len(now - self.prized) == 1:
+            self.prizes.extend(now - self.prized)
+            self.changed()
+        self.prized = now
+
     def _taken(self, done):
         """what is taken now, or None. It counts, or counts no more, once seen twice: not a slip while the game
         changes rooms or sides"""
@@ -527,6 +558,8 @@ class Room:
             new = sorted(self.had - had) if had is not None else ()     # (else only a state or a save that was loaded)
             if len(new) <= AT_ONCE:
                 own = [self.rules.own[i] for i in new if i in self.rules.own]
+                if camp.LOCATION in new and camp.LOCATION in self.rules.own:
+                    self.handed = self.rules.own[camp.LOCATION], time.monotonic()
                 self.news.extend(News("You found " + game.item_name(k), k, "You found") for k in own)
                 self.changed()
 
@@ -566,9 +599,11 @@ class Room:
         self.game_error = text
 
     def _where_loop(self):
+        late = 0
         while not self.closed:
-            for _ in range(1 if self.watched else 6):
-                time.sleep(WALK)
+            late = 1 / 60 - late if self.still != (0, 0) else 0     # (it swings every other frame: not always the same one)
+            for _ in range(1 if self.watched or self.shaking else 6):
+                time.sleep(WALK + late)
                 if self.emu and self.emu.fresh:
                     break
             emu = self.emu
@@ -631,6 +666,31 @@ class Room:
             self.alarm = time.monotonic() if more else None
             if new:
                 self.changed()
+            return
+        if side == "e":
+            now, was = time.monotonic(), self.foe
+            if more:
+                same = was and was[:2] == list(more)
+                self.foe = [*more, was[2] if same else now, now]
+                if not same:
+                    if more[1] == "falls":
+                        self.fallen = more[0], now
+                    self.changed()
+            elif was and now - was[3] > FOE:        # (a slip, or a menu)
+                self.foe = None
+                self.changed()
+            return
+        if side == "q":
+            if more != self.still:
+                was, self.still = self.still, more
+                self.shakes = time.monotonic()
+                if was == (0, 0):
+                    self.moved()
+            return
+        if side == "u":
+            was, self.under = self.under, more and (*more, time.monotonic())
+            if (was and was[:2]) != (more and more[:2]) or more and not more[0] and was[2] != more[2]:
+                self.moved()
             return
         if side == "i":
             if more is not None and self.shuts is None and "REWIND" not in emu.held:

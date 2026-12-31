@@ -213,6 +213,7 @@ def read_items(mem, checks=None, saved=False):
     have["powder"] = 1 if swap & 0x10 or b(0x44) == 2 else 0
     have["shovel"] = 1 if swap & 0x04 or b(0x4C) == 1 else 0
     have["flute"] = 1 if swap & 0x03 or b(0x4C) >= 2 else 0
+    have["bird"] = int(b(0x4C) == 3 or swap & 1)            # (the flute, and the bird is out)
     for name, at in (("hookshot", 0x42), ("firerod", 0x45), ("icerod", 0x46), ("bombos", 0x47), ("ether", 0x48),
                      ("quake", 0x49), ("lamp", 0x4A), ("hammer", 0x4B), ("net", 0x4D), ("book", 0x4E),
                      ("somaria", 0x50), ("byrna", 0x51), ("cape", 0x52), ("boots", 0x55), ("flippers", 0x56),

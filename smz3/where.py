@@ -25,11 +25,16 @@ ALL = (1 << 64) - 1
 
 SCROLLS = 1, 2, 8, 0x10             # what the game does indoors as the picture moves on to the next part of a place
 CIRCLE, WIDE, STEP = (0x7E067C, 1), 126, 7   # it closes as Link goes through a door: from WIDE to 0, by STEP each picture
+SHAKES = 0x7E011A, 4             # how far the picture is off just now, to the side and down, while the ground rumbles
+CAMP = 0x181                        # the number for what lies under the bridge, on the way there
+SPECIALS = 0x09, 0x0B               # the game's states out of doors; the second in the woods' grove, at the falls and there
+# how long the picture's blocks stay as large as they are, of 16 sizes
+BLOCKS = {("in", "shuts"): 4 / 60, ("in", "opens"): 2 / 60, ("out", "shuts"): 3.8 / 60, ("out", "opens"): 4 / 60}
 ASKS = (0x7E0010, 0x92), (0x7E010C, 3), (0x7E0998, 2), (0x7E079B, 9), (0x7E0AF6, 6)        # all that read() reads
 MORE = (0x7EF3CA, 1), (0x7E0E18, 1), (0x7E078D, 2), bosses.ENEMY, bosses.BEATEN, bosses.SPRITES, \
-    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE                   # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
+    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE, SHAKES                   # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
 # bosses, how far the map is on which the flute's bird is told where to; whether the room is a dark one, how many torches burn
-# there, the lamp; whether the Glass Tunnel is broken; how wide the circle around Link is
+# there, the lamp; whether the Glass Tunnel is broken; how wide the circle around Link is; how far the ground shakes
 
 # what the save RAM says of the game that runs: Zelda; Super Metroid, reached from Zelda; and started right there
 PLAYED = b"\0\0", b"\xff\xff", b"\xff\0"
@@ -42,7 +47,8 @@ def ask(emu, flag, tell=None):
     are in, as zebes.RIDES has them, or None); before that tell("b", None, whether a boss keeps them waiting);
     tell("f", None, whether the flute's bird is on its way to where they chose); tell("g", None, glass.look()); and
     tell("i", None, how they leave a place: (the seconds since the circle around Link began to close, None), or (0, the
-    room they are on the way to from another one), or None)"""
+    room they are on the way to from another one), or None); tell("e", None, bosses.foe()); tell("q", None, how far the
+    ground shakes: (to the side, down)); tell("u", None, under())"""
     parts = list(emu.sram_parts(flag, 2))
     got = emu.read_all(parts + list(ASKS + MORE))
     game = b"".join(got[p] for p in parts)
@@ -55,6 +61,11 @@ def ask(emu, flag, tell=None):
             waits = (b[0] == 0x07 or b[0] == 0x0E and b[1] == 2 and got[ASKS[1]][0] == 0x07) and \
                 bosses.busy_in_zelda(got[bosses.SPRITES])
         tell("b", None, waits)
+        tell("e", None, (bosses.foe(got[bosses.ENEMY], got[bosses.BEATEN][area]) if got[ASKS[2]] == b"\x08\0" and area < 6 else
+                         None) if game[0] else bosses.foe_in_zelda(got[bosses.SPRITES]) if b[0] == 0x07 or b[0] == 0x0E and
+             got[ASKS[1]][0] == 0x07 else None)
+        tell("q", None, (0, 0) if game[0] or b[0] not in (0x07, 0x09, 0x0B) else struct.unpack("<2h", got[SHAKES]))
+        tell("u", None, None if game[0] else under(b, got[bosses.SPRITES], got[ASKS[1]][0]))
         tell("f", None, not game[0] and b[0] == 0x0E and b[1] == 0x0A and 6 <= got[MORE[6]][0] <= 9)
         tell("i", None, None if game[0] else (max(0, WIDE - got[CIRCLE][0]) / STEP / 60, None) if b[0] == 0x0F else
              (0, (b[0x90] | b[0x91] << 8) & 0x1FF) if on_way(b) else None)
@@ -79,6 +90,27 @@ def ask(emu, flag, tell=None):
         if ride:
             at["ride"] = ride
     return at
+
+
+def under(b, things, before):
+    """the bridge with the one who sleeps there. b: ASKS[0], before: what was before a menu -> None: they are elsewhere;
+    ("in" or "out": the way they go; "shuts", "dark" or "opens": what the game's picture does; for how many seconds);
+    or ("", "", what he does: bosses.sleeper())"""
+    word = lambda at: b[at - 0x10] | b[at - 0x0F] << 8
+    there = b[0x7A] == 0x80 and word(0x22) & 0x100
+    if b[0] in SPECIALS:
+        for first, way in ((0x17, "in"), (0x24, "out")):
+            step = b[1] - first             # (past its first step the way out is any place's: camp.py knows)
+            if not 0 <= step <= 5 or (word(0xA0) != CAMP if way == "in" else not step and not there):
+                continue
+            size = b[0x85] >> 4             # (of the blocks: up to 15 as it shuts, and down again)
+            what = "shuts" if not step else "opens" if step == 5 else "dark"
+            return way, what, (size if not step else 15 - size if step == 5 else 0) * BLOCKS.get((way, what), 0)
+        if not b[1] and not there and b[0] == 0x0B and b[3] & 0x80:        # (a moment on the way out)
+            return "out", "dark", 0
+    if (b[0] in SPECIALS or b[0] == 0x0E and before in SPECIALS) and not b[0x0B] and there:
+        return "", "", bosses.sleeper(things)
+    return None
 
 
 def carried(enemy):

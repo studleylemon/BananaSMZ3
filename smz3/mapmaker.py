@@ -511,6 +511,20 @@ def main(where, z3_path, z3_member, sm_path, sm_member):
         say("ending")
     except (OSError, RuntimeError, IndexError, ValueError, KeyError, struct.error) as e:
         say("no ending", e)
+    from . import foes
+    try:
+        for n in os.listdir(where):
+            if n.startswith("foes-") and not n.startswith(foes.FILE):
+                os.unlink(os.path.join(where, n))
+        sm = None
+        for n in foes.FILES:
+            path = os.path.join(where, foes.FILE + n)
+            if not os.path.exists(path):
+                sm = sm or rom.read_game(sm_path, sm_member or None)[1]
+                _keep(path, foes.pictures(n, z3, sm))
+        say("foes")
+    except (OSError, RuntimeError, IndexError, ValueError, KeyError, struct.error) as e:
+        say("no foes", e)
     rooms, todo, first, buf = Rooms(z3), order(), [], b""
     failed = set()
     while True:

@@ -24,7 +24,7 @@ import tidy  # noqa: F401  (its temporary files go when it ends)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from smz3 import (  # noqa: E402
-    app, battery, bird, border, credits, device, emu, ending, fanfare, finale, game, glass, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
+    app, battery, bird, border, camp, credits, device, emu, ending, fanfare, finale, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
     players, prizes, rest, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
 
 PLAYS = int(os.environ.get("SMZ3_PLAYS", 7))        # what the random player's dice begin with
@@ -3142,7 +3142,7 @@ class Play(unittest.TestCase):
         self.assertFalse([o for o in a.over if o[0] == "z"])
         # the marks of the new page are where they had gone, but for doors that stand aside from one
         now = [(a.canvas.box(h)[0] + a.canvas.box(h)[2] / 2, a.canvas.box(h)[1] + a.canvas.box(h)[3] / 2)
-               for h in a.canvas.hits if h["key"].startswith(("m:", "warp:", "in:"))]
+               for h in a.canvas.hits if h["key"].startswith(("m:", "warp:", "in:", "vortex:"))]
         near = sum(1 for x, y in grown if any(abs(x - p) < 2.5 and abs(y - q) < 2.5 for p, q in now))
         self.assertGreater(len(grown), 100)
         self.assertGreater(near, len(grown) - 12)
@@ -6140,6 +6140,296 @@ class Statue(unittest.TestCase):
         rows = [players.stride(n / 60 + .001) for n in range(66)]
         self.assertEqual([rows.count(n) for n in range(1, 9)], [8, 11, 8, 6, 8, 11, 8, 6])
         self.assertEqual(rows, sorted(rows))
+
+
+class Eggs(unittest.TestCase):
+    """what the panel does with the game: the boss over the map, the sleeper's place, the shaking, the prizes; and what a tap
+    does in the game (hands.py)"""
+    def game(self, zelda=True, rom=None):
+        ram, wrote = bytearray(0x20000), []
+        e = types.SimpleNamespace(quiet_until=0, find_memory=lambda: True, data=ram, running=True, paused=False, rom=rom,
+                                  wrote=wrote)
+        e.read = lambda at, n: bytes(ram[at - 0x7E0000:at - 0x7E0000 + n])
+        e.read_all = lambda parts: {p: e.read(*p) for p in parts}
+        e.memory = lambda: game.Memory(e.read, lambda at, n: (b"\0\0" if zelda else b"\xff\xff")[:n])
+
+        def write_all(parts):
+            wrote.append(parts)
+            for at, d in parts:
+                ram[at - 0x7E0000:at - 0x7E0000 + len(d)] = d
+        e.write_all = write_all
+        waits, hands.WAITS = hands.WAITS, .1
+        self.addCleanup(setattr, hands, "WAITS", waits)
+        return e
+
+    def link(self):
+        e = self.game()
+        e.data[0x10] = 9
+        own = {0x40: 2, 0x41: 1, 0x42: 1, 0x43: 9, 0x44: 1, 0x4C: 3, 0x4F: 1, 0x50: 1, 0x51: 1, 0x52: 1, 0x53: 2, 0x5C: 3,
+               0x5E: 4, 0x77: 30}
+        own.update({k: 1 for k in (0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4D, 0x4E)})
+        for k, v in own.items():
+            e.data[0xF300 + k] = v
+        e.data[0xF38C], e.data[0xF38E] = 0xF5, 0xC0
+        return e
+
+    def test_an_item_in_links_hand(self):
+        e = self.link()
+        for key, (place, button) in hands.SLOTS.items():
+            self.assertEqual(hands.equip(e, key), "In your hand", key)
+            self.assertEqual((e.data[0x202], e.data[0x303], e.data[0x16]), (place, button, 1), key)
+            self.assertNotEqual(e.data[0xC74A:0xC74E], bytes(4))
+        self.assertTrue(all(len(w) for w in e.wrote) and len(e.wrote) == len(hands.SLOTS))       # (each at one go)
+
+    def test_a_tap_takes_the_other_of_two(self):
+        e = self.link()
+        got = []
+        for key, at in (("boomerang", 0x41), ("boomerang", 0x41), ("bow", 0x40), ("bow", 0x40), ("powder", 0x44),
+                        ("mushroom", 0x44), ("shovel", 0x4C), ("flute", 0x4C), ("bottle", 0x4F), ("bottle", 0x4F)):
+            hands.equip(e, key)
+            got.append(e.data[0xF300 + at])
+        self.assertEqual(got, [1, 2, 2, 4, 2, 1, 1, 3, 1, 3])
+        e.data[0xF377] = 0                                      # no arrows left
+        hands.equip(e, "bow")
+        self.assertEqual(struct.unpack_from("<H", e.data, 0xC74C)[0], hands.NONE_LEFT[1])
+
+    def test_nothing_is_written_when_it_cannot_be(self):
+        for at, v in ((0x10, 0x0E), (0x11, 5), (0x3A, 0x40), (0x5D, 2), (0x301, 1), (0x2E4, 1)):
+            e = self.link()
+            e.data[at] = v
+            self.assertRaises(ValueError, hands.equip, e, "lamp")
+            if at != 0x3A:                                      # (the button may be down as the flute is played)
+                self.assertRaises(ValueError, hands.fly, e, 1)
+            self.assertEqual(e.wrote, [], hex(at))
+        e = self.link()
+        e.data[0xF34A] = 0
+        self.assertRaises(ValueError, hands.equip, e, "lamp")       # not theirs
+        self.assertRaises(ValueError, hands.equip, e, "varia")      # the other game's
+        for at, v in ((0x1B, 1), (0x8A, 0x40), (0x8A, 0x80), (0x10, 7), (0x10, 0x0B)):      # where no bird comes
+            e = self.link()
+            e.data[at] = v
+            with self.assertRaises(ValueError) as why:
+                hands.fly(e, 1)
+            self.assertEqual((str(why.exception), e.wrote), (hands.AWAY, []))
+        e = self.link()
+        e.data[0xF34C], e.data[0xF38C] = 2, 2                   # the bird still sleeps
+        self.assertRaises(ValueError, hands.fly, e, 1)
+        self.assertEqual(e.wrote, [])
+        e = self.link()
+        e.paused = True
+        self.assertRaises(ValueError, hands.equip, e, "lamp")
+
+    def test_the_bird_takes_them_there(self):
+        e = self.link()
+        real, steps = e.read_all, []
+
+        def goes(parts):                                        # the game, once the bird has him
+            if e.data[0xC4E] == hands.BIRD and len(parts) == 3:
+                steps.append(1)
+                if len(steps) > 2:
+                    e.data[0x10:0x12] = b"\x0e\x0a"
+                    e.data[0x200] = max(e.data[0x200], min(5, len(steps) - 3)) + (e.data[0x200] >= 6)
+            return real(parts)
+        e.read_all = goes
+        hands.fly(e, 6)
+        self.assertEqual((e.data[0x1AF0], len(e.wrote)), (6, 2))
+
+    def samus(self):
+        rom = tempfile.NamedTemporaryFile(delete=False)
+        self.addCleanup(os.remove, rom.name)
+        rom.truncate(0x600000)
+        rom.close()
+        e = self.game(False, rom.name)
+        struct.pack_into("<H", e.data, 0x998, 8)
+        struct.pack_into("<4H", e.data, 0x9A2, 0xF32F, 0xF32F, 0x100B, 0x100F)
+        return e
+
+    def test_what_samus_wears(self):
+        e = self.samus()
+        look = lambda: struct.unpack_from("<4H", e.data, 0x9A2)
+        for key, (kind, bit) in hands.GEAR.items():
+            if key not in ("spazer", "plasma"):
+                was = look()
+                self.assertEqual(hands.equip(e, key), "Turned off")
+                self.assertEqual(look()[kind * 2], was[kind * 2] & ~bit)
+                self.assertEqual(hands.equip(e, key), "Turned on")
+                self.assertEqual(look(), was)
+        self.assertEqual(hands.equip(e, "spazer"), "Turned on")
+        self.assertEqual(look()[2], 0x1007)                     # never with the other
+        struct.pack_into("<H", e.data, 0x330, 7)
+        e.data[0xD0:0xD7] = b"abcdefg"                          # what the game waits to draw stays first
+        hands.equip(e, "ice")
+        self.assertEqual((e.data[0xD0:0xD7], e.data[0x330]), (b"abcdefg", 14))
+        self.assertEqual(look()[1::2], (0xF32F, 0x100F))        # what is theirs stays theirs
+
+    def test_samus_is_busy(self):
+        for at, v in ((0x998, 0x0F), (0x795, 1), (0xA1F, 3), (0xA78, 1), (0xCD0, 9), (0xE18, 1)):
+            e = self.samus()
+            e.data[at] = v
+            self.assertRaises(ValueError, hands.equip, e, "ice")
+            self.assertEqual(e.wrote, [])
+        e = self.samus()
+        struct.pack_into("<H", e.data, 0x9A4, 0)
+        self.assertRaises(ValueError, hands.equip, e, "varia")
+
+    def tapped(self, key, side, view, **g):
+        a, s, r = screen()
+        r.g.update(g)
+        r.items = {"game": "z3", "done": set(), "have": {"lamp": 1, "ice": 1, "wave": 1, "off": ["wave"]}}
+        r._side = side
+        s.page, s.view = s.PAGES.index("Items"), view
+        a.dirty = True
+        a.tick(0)
+        asked = []
+        equip, hands.equip = hands.equip, lambda e, k: (asked.append(k), "Turned off" if side == "s" else "In your hand")[1]
+        self.addCleanup(setattr, hands, "equip", equip)
+        s.use(key, "Lamp" if key == "lamp" else "Ice Beam")
+        until(a, lambda: not s.using)
+        return asked, s, r
+
+    def test_a_tap_on_the_items(self):
+        asked, s, r = self.tapped("lamp", "z", 0)
+        self.assertEqual((asked, s.told), (["lamp"], "Lamp: In your hand"))
+        asked, s, r = self.tapped("ice", "s", 1)
+        self.assertEqual((asked, s.told, r.items["have"]["off"]), (["ice"], "Ice Beam: Turned off", ["ice", "wave"]))
+        for key, side, view in (("ice", "z", 1), ("lamp", "s", 0), ("hammer", "z", 0)):
+            asked, s, r = self.tapped(key, side, view)
+            self.assertEqual(asked, [])                         # the other game is on, or it isn't theirs
+            self.assertNotIn(":", s.told)
+        type(r).race, was = property(lambda self: True), type(r).__dict__["race"]
+        try:
+            self.assertEqual(self.tapped("lamp", "z", 0)[0], [])
+        finally:
+            type(r).race = was
+
+    def test_each_game_counts_its_own(self):
+        a, s, r = screen()
+        z, m = [i for i in game.LOCATIONS if i >= 256], [i for i in game.LOCATIONS if i < 256]
+        r.items = {"game": "z3", "done": set(z[:5] + m[:3]), "have": {}}
+        s.page = s.PAGES.index("Items")
+        for view, want in ((0, "5 of %d" % len(z)), (1, "3 of %d" % len(m))):
+            s.view, a.dirty = view, True
+            a.tick(0)
+            self.assertIn(want, words(a))
+
+    def test_warps_and_birds_on_the_map(self):
+        a, s, r = screen()
+        a.backend.has_image = lambda k: True
+        s.map.game("z")
+
+        def look(**have):
+            r.items = {"game": "z3", "done": set(), "have": have}
+            a.dirty = True
+            a.tick(0)
+            keys = [h["key"] for h in a.canvas.hits]
+            return sum(k.startswith("vortex:") for k in keys), sum(k.startswith("land:") for k in keys)
+        self.assertEqual(look(), (8, 0))
+        self.assertEqual(look(agahnim=1, flute=1), (9, 0))
+        self.assertEqual(look(flute=1, bird=1), (8, 8))
+        r.where = {"g": "z", "w": 1, "x": 50, "y": 120}         # no bird in the Dark World
+        flew, fly = [], hands.fly
+        hands.fly = lambda e, n: flew.append(n)
+        self.addCleanup(setattr, hands, "fly", fly)
+        a.fly(3)
+        self.assertEqual((a.note_text, a.screen), (hands.AWAY, s))
+        r.where = {"g": "z", "w": 0, "x": 50, "y": 120}
+        a.fly(3)
+        self.assertIsInstance(a.screen, app.Ask)
+        self.assertEqual(flew, [])                              # not before they say so
+        a.dirty = True
+        a.tick(0)
+        tap(a, "yes")
+        until(a, lambda: flew)
+        self.assertEqual(flew, [3])
+
+    def test_the_way_under_the_bridge(self):
+        """the numbers are the game's own, from a swim there and back"""
+        def under(sub, area, size, x, a0=0x181, main=0x0B, dark=0x0F):
+            b = bytearray(0x92)
+            for at, v in ((0x10, main), (0x11, sub), (0x13, dark), (0x8A, area), (0x95, size << 4), (0x22, x & 255),
+                          (0x23, x >> 8), (0xA0, a0 & 255), (0xA1, a0 >> 8)):
+                b[at - 0x10] = v
+            return where.under(bytes(b), bytes(1000), 0)
+        for args, want in (((23, 0x2D, 4, 2900), ("in", "shuts")), ((24, 0x80, 15, 496), ("in", "dark")),
+                           ((28, 0x80, 9, 496), ("in", "opens")), ((36, 0x80, 3, 488, 256), ("out", "shuts")),
+                           ((37, 0x2D, 15, 2888, 256), ("out", "dark")), ((0, 0x2D, 15, 2888, 256, 0x0B, 0x80), ("out", "dark")),
+                           ((41, 0x2D, 9, 2888, 256), ("out", "opens"))):
+            self.assertEqual(under(*args)[:2], want, args)
+        self.assertEqual(under(0, 0x80, 0, 480), ("", "", 0))
+        for args in ((23, 0, 4, 100, 0x180), (0, 0x80, 0, 100, 0x180), (36, 0x80, 2, 100, 0x180), (0, 0x2D, 0, 2900, 0, 9)):
+            self.assertIsNone(under(*args), args)               # the grove, and out of doors
+
+    def test_the_scene_there(self):
+        c, now, snaps = camp.Camp(0), 0, []
+        snap = lambda what: snaps.append(what) or [(1, 1, 1, b"")] * camp.SIZES
+        for what, frames in (("shuts", 64), ("dark", 48), ("opens", 30)):
+            for f in range(0, frames, 4):
+                c.step(now + f / 60, ("in", what, 0, now) if what != "dark" else ("in", what, 0, now + f / 60), snap)
+            now += frames / 60
+        self.assertEqual(snaps, ["map", "camp"])
+        c.step(now + 1, ("", "", 0, now + 1), snap)
+        self.assertTrue(c.there and c.fade is None and not c.over)
+        now += 2
+        c.step(now, ("out", "shuts", 0, now), snap)
+        c.step(now + 1, ("out", "dark", 0, now + 1), snap)
+        c.step(now + 2, ("out", "opens", 0, now + 2), snap)
+        self.assertEqual((snaps, c.there, c.over), (["map", "camp", "camp", "map"], False, False))
+        c.step(now + 4, None, snap)
+        self.assertTrue(c.over)
+
+    def feats(self, a, r, side, most=.3):
+        end, seen, a.atlas.foe = time.monotonic() + most, [], lambda n: True
+        r._side = side
+        while time.monotonic() < end:
+            a._foes(time.monotonic(), r)
+            if a.feat:
+                seen.append((a.feat.foe, bool(a.feat.won), a.feat.metroid))
+                a.feat = None
+        return seen
+
+    def test_what_a_boss_gave_is_told_once(self):
+        a, s, r = screen()
+        r.rules = None
+        r.fallen = "kraid", time.monotonic() - 2
+        self.assertEqual(self.feats(a, r, "s"), [("kraid", False, True)])
+        r.prizes.append(("pendant", 2))                         # it comes a moment after its boss
+        self.assertEqual(self.feats(a, r, "s"), [])
+        r.prizes.append(("crystal", 4))
+        self.assertEqual(self.feats(a, r, "z"), [(None, True, False)])
+        r.fallen = "aga1", time.monotonic() - 2                 # who leaves nothing
+        self.assertEqual(self.feats(a, r, "z"), [("aga1", False, False)])
+        r.fallen = "armos", time.monotonic() - 2                # told as they take the prize
+        self.assertEqual(self.feats(a, r, "z"), [])
+        r.prizes.append(("pendant", 1))
+        self.assertEqual(self.feats(a, r, "z"), [("armos", True, False)])
+        a.settings["fanfare"] = 0
+        r.fallen = "aga1", time.monotonic() - 2
+        self.assertEqual(self.feats(a, r, "z"), [])
+
+    def test_prizes_from_a_state_are_no_news(self):
+        a, s, r = screen()
+        for bits, news in ((1, 0), (3, 1), (3, 1), (0, 1), (7, 1)):
+            r._prized({"pendant_bits": bits})
+            self.assertEqual(len(r.prizes), news)
+
+    def test_the_ground_shakes(self):
+        a, s, r = screen()
+        r._cross(None, "q", None, (1, -1))
+        self.assertEqual(r.shaking, (1, -1))
+        r.shakes -= sync.STILL + 1                              # it stays there: no more shaking
+        self.assertIsNone(r.shaking)
+        r._cross(None, "q", None, (-1, 1))
+        self.assertTrue(r.shaking)
+        r._cross(None, "q", None, (0, 0))
+        self.assertIsNone(r.shaking)
+
+    def test_many_at_one_go(self):
+        e, sent = emu.Emulator(), []
+        e._ask = lambda line, words: (sent.append(line), [[str(len(x.split()) - 2)] for x in line.split("\n")])[1]
+        e.write_all([(0x7E0202, b"\x01"), (0x7EC74A, b"\x01\x02\x03\x04")])
+        self.assertEqual(sent, ["WRITE_CORE_MEMORY 7e0202 01\nWRITE_CORE_MEMORY 7ec74a 01 02 03 04"])
+        e._ask = lambda line, words: [["-1"], ["4"]]
+        self.assertRaises(emu.EmuError, e.write_all, [(0x7E0202, b"\x01"), (0x7EC74A, b"\x01\x02\x03\x04")])
 
 
 class PowerBombs(unittest.TestCase):

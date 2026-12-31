@@ -1197,6 +1197,7 @@ class Backend:
         self.last = [None, None]
         self.pictures = [None, None]        # where the last one of each panel is, and its pitch
         self.hold = False                   # they are drawn, but not shown
+        self.tilt = 0, 0                    # how far off the bottom panel's picture is shown, while the ground shakes
         self.rush = False                   # what lies on top of the bottom panel's picture covers all of it and never rests
         self.names = set()
         self.lease_fd = None
@@ -1249,8 +1250,42 @@ class Backend:
                 self.last[n] = ops, more
                 self.pictures[n] = self.painters[n].paint(ops, more, n == 0 or self.rush)
                 if not self.hold:
-                    self.display.show(n, *self.pictures[n])
+                    self.display.show(n, *self.pictures[n], *([self._tilted()] if n and self.tilt != (0, 0) else ()))
         return self.display.waited - waited
+
+    def again(self):
+        """shows the bottom panel's picture once more, as far off as self.tilt says"""
+        if self.pictures[1] and not self.hold:
+            self.display.show(1, *self.pictures[1], *([self._tilted()] if self.tilt != (0, 0) else ()))
+
+    def _tilted(self):
+        """the picture a little off; at the edge it comes from stays what is there"""
+        p, (pixels, pitch) = self.painters[1], self.pictures[1]
+        dx, dy = (round(v * p.k) for v in self.tilt)
+        n = (p.w - abs(dx)) * 4
+
+        def lay(at, size):
+            for y in range(max(0, dy), p.h + min(0, dy)):
+                C.memmove(at + y * size + max(0, dx) * 4, pixels + (y - dy) * pitch + max(0, -dx) * 4, n)
+        return lay
+
+    def blocks(self, box, sizes):
+        """a part of the bottom panel's picture in blocks: for each of the sizes (it, how many across, down, their pixels)"""
+        p, (pixels, pitch) = self.painters[1], self.pictures[1]
+        r, out = p._box(*box), []
+        rows = {}
+        for size in sizes:
+            across, down = (math.ceil(v / size) for v in box[2:])
+            data = []
+            for j in range(down):
+                y = min(p.h - 1, r.y + min(r.h - 1, round((j + .5) * size * p.k)))
+                if y not in rows:
+                    rows[y] = memoryview(C.string_at(pixels + y * pitch, p.w * 4)).cast("I")
+                row = rows[y]
+                data.append(struct.pack("<%dI" % across, *[row[min(p.w - 1, r.x + min(r.w - 1, round((i + .5) * size * p.k)))]
+                                                            for i in range(across)]))
+            out.append((size, across, down, b"".join(data)))
+        return out
 
     def _steps(self, seconds, step, stop=lambda: False):
         """step(from 0 to 1) shows a picture, as often as the panels take one; nothing else goes on"""

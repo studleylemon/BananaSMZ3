@@ -128,7 +128,7 @@ class Emulator:
 
     def __init__(self, command=None):
         self.command = command          # tests and the simulator: another program in RetroArch's place
-        self.proc = None
+        self.proc = self.rom = None
         self.lock = threading.RLock()   # one question to RetroArch at a time
         self.write_lock = threading.Lock()
         self.replies = queue.SimpleQueue()
@@ -153,6 +153,7 @@ class Emulator:
 
     def start(self, rom, folder, options, lease_fd=None):
         """folder: where this game's config, saves and states live"""
+        self.rom = rom
         for d in ("saves", "states", "screenshots"):
             os.makedirs(os.path.join(folder, d), exist_ok=True)
         stock = os.path.join(folder, "none.glsl")
@@ -373,6 +374,13 @@ class Emulator:
                          "WRITE_CORE_MEMORY %x " % (addr + i))
             if not r or r[0] != str(len(part)):
                 raise EmuError("memory %x can't be written" % (addr + i))
+
+    def write_all(self, parts):
+        """several short ones at once, between two frames: [(address, data)]"""
+        got = self._ask("\n".join("WRITE_CORE_MEMORY %x %s" % (a, " ".join("%02X" % b for b in d)) for a, d in parts),
+                        ["WRITE_CORE_MEMORY %x " % a for a, _ in parts])
+        if any(not r or r[0] != str(len(d)) for r, (_, d) in zip(got, parts)):
+            raise EmuError("memory can't be written")
 
     # -- the console's memory, whichever way the core lays it out ---------
 
