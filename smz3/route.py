@@ -159,9 +159,9 @@ class Route:
     def _other(self, room, n):
         """the door one comes out of"""
         to, _, _, x, y = ROOMS[room]["d"][n][:5]
-        doors = [(k, d) for k, d in enumerate(ROOMS[to]["d"]) if d[0] == room]
+        doors = [(k, d) for k, d in enumerate(ROOMS[to]["d"]) if d[0] == room and (to, k) != (room, n)]
         if not doors:                   # a drop: by the door that is nearest
-            doors = list(enumerate(ROOMS[to]["d"]))
+            doors = [(k, d) for k, d in enumerate(ROOMS[to]["d"]) if (to, k) != (room, n)]
         return "%d" % min(doors, key=lambda kd: abs(kd[1][1] - x) + abs(kd[1][2] - y))[0]
 
     def reach(self, starts):

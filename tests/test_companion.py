@@ -5895,6 +5895,62 @@ class Route(unittest.TestCase):
             self.assertTrue({0xCA08, 0xCA52, 0xC98E, 0xCE40} <= way and 0x9461 not in way, (at, way))
         self.assertNotIn(0xCA08, rooms(56, 28))
 
+    def test_the_door_nearest_by_can_be_behind_a_wall(self):
+        """places in all the rooms where the nearest door or treasure isn't one they can walk to: (in blocks)"""
+        route._index()
+        for room, bx, by, near in (
+                (0x96BA, 24, 90, "3"), (0x99BD, 8, 40, "0"), (0x9AD9, 8, 110, "6"), (0x9B9D, 20, 5, "1"),
+                (0x9BC8, 14, 26, "i15"), (0x9D19, 40, 55, "7"), (0x9D19, 45, 108, "i23"), (0x9D19, 24, 121, "6"),
+                (0x9E11, 8, 28, "1"), (0x9E9F, 49, 40, "i27"), (0xA011, 38, 26, "3"), (0xA0D2, 30, 7, "0"),
+                (0xA253, 9, 103, "1"), (0xA253, 8, 118, "3"), (0xA37C, 10, 13, "i39"), (0xA408, 22, 15, "0"),
+                (0xA471, 10, 25, "2"), (0xA4DA, 38, 9, "1"), (0xA6A1, 20, 12, "1"), (0xA815, 50, 53, "3"),
+                (0xA923, 120, 40, "0"), (0xAA41, 20, 11, "1"), (0xACB3, 6, 46, "2"), (0xB283, 6, 20, "1"),
+                (0xB3A5, 7, 30, "3"), (0xB40A, 55, 30, "0"), (0xB4AD, 8, 62, "2"), (0xB5D5, 23, 15, "0"),
+                (0xB656, 24, 40, "1"), (0xB6C1, 8, 14, "1"), (0xCAF6, 56, 88, "i128"), (0xCDF1, 38, 9, "0"),
+                (0xCEFB, 8, 19, "0"), (0xCFC9, 10, 44, "3"), (0xD1DD, 48, 12, "i142"), (0xD48E, 8, 19, "2"),
+                (0xD5A7, 62, 10, "2"), (0xD5A7, 30, 25, "1"), (0xD646, 24, 45, "3"), (0xD69A, 8, 29, "0")):
+            x, y = bx / 16 - .47, (by * 16 - 5) / 256 - .5
+            by_it = route.above(room, x, y)
+            self.assertIsNotNone(by_it, (hex(room), bx, by))
+            self.assertEqual(route._parts[room, by_it], route._parts[room, near], (hex(room), bx, by))
+        # and what the tables name is there
+        for room, boxes in ways.ABOVE.items():
+            for p, x0, y0, x1, y1 in boxes:
+                self.assertIn((room, p), route._parts)
+                self.assertTrue(x0 < x1 and y0 < y1, (hex(room), p))
+        for room, (parts, rules) in ways.WAYS.items():
+            n = len(parts.split("|"))
+            self.assertTrue(all(int(c) < n for k in rules for c in k), hex(room))
+            self.assertTrue(all(k < n for k in ways.FOES.get(room, ())), hex(room))
+
+    def test_ways_through_rooms_as_the_game_has_them(self):
+        """which doors and treasures of a room one gets to from one of them, inside of it"""
+        route._index()
+        every = {"morph": 1, "bombs": 1, "missile": 50, "super": 20, "pb": 20, "etank": 14, "screw": 1, "speed": 1, "space": 1,
+                 "grapple": 1, "gravity": 1, "varia": 1, "hijump": 1, "spring": 1, "ice": 1, "wave": 1, "charge": 1, "plasma": 1}
+        def way(room, a, b, *without):
+            r = route.Route(logic.now(logic.Seed(), {"have": {k: v for k, v in every.items() if k not in without}, "done": set()}))
+            seen, todo = {route._parts[room, a]}, [route._parts[room, a]]
+            while todo:
+                p = todo.pop()
+                for (x, y), rule in route._links[room].items():
+                    if x == p and y not in seen and r.ok(rule):
+                        seen.add(y)
+                        todo.append(y)
+            return route._parts[room, b] in seen
+        for room, a, b, without, there in (
+                (0x9D19, "0", "2", (), False), (0x9D19, "2", "0", (), True),            # up through blocks that crumble
+                (0x9D19, "0", "5", (), True), (0x9D19, "0", "5", ("pb",), False), (0x9D19, "5", "0", ("pb",), True),
+                (0xA011, "0", "2", (), True), (0xA011, "2", "0", (), False),
+                (0xA815, "2", "0", (), False), (0xA815, "0", "1", ("speed",), True), (0xA815, "1", "3", ("pb",), False),
+                (0xAA0E, "i54", "1", ("super",), True), (0xAA0E, "i54", "0", ("super", "grapple"), False),
+                (0x9CB3, "1", "0", ("speed", "space"), True), (0x9CB3, "2", "0", ("speed", "space", "bombs"), False),
+                (0x9CB3, "1", "2", ("speed",), True), (0x99BD, "3", "i9", ("morph",), True), (0x99BD, "0", "i9", (), False),
+                (0xB510, "2", "0", (), False), (0xB510, "0", "2", (), True), (0xD617, "1", "0", ("speed",), False),
+                (0xD5A7, "0", "1", ("pb",), False), (0xD646, "3", "2", (), False), (0xD646, "0", "3", (), True),
+                (0xD69A, "0", "1", (), False), (0xD69A, "1", "0", (), True), (0x9E11, "1", "i24", (), False)):
+            self.assertEqual(way(room, a, b, *without), there, (hex(room), a, b, without))
+
     def test_what_is_chosen_stays_in_the_status_line(self):
         a, r, room = screen()
         q = next(q for q in mapview.PLACES["s"] if len(q[4]) == 1)
