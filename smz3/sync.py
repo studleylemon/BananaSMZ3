@@ -102,6 +102,7 @@ class Room:
         self.menu_at = None                 # since when the game is at its own menu, or before it: nobody plays there
         self.idles, self.entered = False, 0     # nobody plays since that menu showed; when last they went from it into the game
         self.resting = None                 # where.OVER or PICK, while the game is at that screen
+        self.rests_at = 0.0                 # since when that is so, or isn't
         self.where = None                   # where.read()'s answer; the last one while there is none
         self.outdoors = None                # the last one on the world's map
         self._side = None                   # (not known yet: g["side"] is the one they were in when last seen)
@@ -584,7 +585,7 @@ class Room:
                 continue
             rests = p if isinstance(p, str) else None
             if rests != self.resting:
-                self.resting = rests
+                self.resting, self.rests_at = rests, end
                 self.changed()
             if rests:
                 continue

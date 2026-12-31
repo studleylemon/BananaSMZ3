@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from . import ending, game, icons, mapmaker, menus, names, players, prizes, route, ui, where, zebes
+from . import ending, game, icons, mapmaker, menus, names, players, prizes, rest, route, ui, where, zebes
 from .mapmaker import MARKS, PLACES
 from .ui import BG, BLACK, DIM, GOLD, INK, PANEL, RAISED
 
@@ -431,6 +431,9 @@ class MapView:
         self.chosen = None                          # the mark last tapped: its ids, or a warp's name
         self.marked = []
         self.dusk = None                            # they go in or out: since when the old map darkens
+        self.unseen = rest.Rest()                    # that it is too dark to see, as it comes and goes
+        self.lit = False                            # a light went on where they are
+        self.was_dark = None                        # where they could not see when it last looked
         self.dawn = None                            # and the new one clears: since when, and when that was first drawn
         self.came = None                            # when they were seen on the next map
         self.round = True                           # in a circle, as the game has it at doors; or in a shade, as at stairs
@@ -562,7 +565,8 @@ class MapView:
 
     def update(self):
         """-> whether the map now shows something else"""
-        me, was = self.me(), (self.view, self.world, self.area, self.inside, self.floor, self.dark)
+        me, was = self.me(), (self.view, self.world, self.area, self.inside, self.floor, self.was_dark)
+        self.was_dark = self.dark
         if self.going and (all(i in self.done for i in self.going) or self._at(self.going)):
             self.going, self.app.dirty = None, True     # (they have it, or are there)
         if self._through():
@@ -603,6 +607,8 @@ class MapView:
             self.was, self.follow, self.cam, self.chosen = here, True, None, None
         if self.follow:
             self._go()
+        if was[5] and not self.dark and was[3] == self.inside and self.dusk is None and not loaded and self._shown():
+            self.dawn, self.round, self.lit = [time.monotonic(), None], True, True     # the map opens around them
         old, self.stood = self.stood, me
         self.stood_in = p.get("room") if p else None
         on = False
@@ -1209,6 +1215,13 @@ class MapView:
             c.clip(self.box_x, top, self.box_w, h)
             c.on_top(lambda c: self._clears(c, top, h))
             c.unclip()
+        dark = self.view == "z" and self.inside is not None and self.dark == self.inside
+        self.unseen.turn(("Too dark to see", c.th.tint, "The map comes back with a light", False) if dark else None,
+                        dark or self.lit)
+        self.lit = False
+        if self.unseen.shows(self.app.now):
+            c.on_top(lambda c: self.unseen.draw(c, self.app.now, None, self.box_x + self.box_w / 2, round(top + h / 2) - 22) and
+                     self.app.animate(rush=True))
 
     def _passes(self, me, door):
         """they went through a door, or took the stairs: the old map goes first, in a circle that closes around them as in
@@ -1904,9 +1917,7 @@ class MapView:
 
     def _indoors(self, c, top, h):
         if self.dark == self.inside:
-            c.menu(self.box_x + self.box_w / 2, top + h / 2 - 22, "Too dark to see", c.th.tint, "c")
-            c.text(self.box_x + self.box_w / 2, top + h / 2 + 6, "The map comes back with a light", 15, DIM, 0, "c")
-            return
+            return                                  # (draw() says so)
         floors = where.floors(self.inside)
         self.floor = min(self.floor, len(floors) - 1)
         f, me = floors[self.floor], self.glide()

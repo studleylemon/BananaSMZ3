@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from smz3 import (  # noqa: E402
     app, battery, bird, border, credits, device, emu, ending, fanfare, finale, game, glass, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
-    players, prizes, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
+    players, prizes, rest, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
 
 PLAYS = int(os.environ.get("SMZ3_PLAYS", 7))        # what the random player's dice begin with
 SOAK = float(sys.argv.pop(1)) if len(sys.argv) > 1 and sys.argv[1].replace(".", "").isdigit() else 20
@@ -217,6 +217,14 @@ def fills(m, o, c):
 
 def words(a):
     return [o[3] for o in a.canvas.ops + a.over if o[0] == "t"]
+
+
+def until(a, so, most=3):
+    """goes on until that is so -> whether it came to be: what moves over the map takes its time"""
+    end = time.monotonic() + most
+    while not so() and time.monotonic() < end:
+        a.tick(.01)
+    return bool(so())
 
 
 def show(a, n):
@@ -1772,14 +1780,41 @@ class Play(unittest.TestCase):
         for rests in (where.OVER, where.PICK):
             room.resting, a.note_text = rests, ""
             keys = look()
-            self.assertTrue(veiled() and "veil" in keys and rests in words(a))
+            self.assertTrue(until(a, veiled) and "veil" in keys and rests in words(a))
             self.assertFalse(any(k.startswith("m:") for k in keys))
             tap(a, "veil")                                      # to plan where to go
-            self.assertTrue(any(k.startswith("m:") for k in look()) and not veiled())
+            self.assertTrue(any(k.startswith("m:") for k in look()))    # (at once, while it still clears)
+            self.assertTrue(until(a, lambda: not veiled()))
         room.resting = None
         self.assertNotIn("veil", look())
         room.resting = where.PICK                               # the next time it is there again
         self.assertIn("veil", look())
+
+    def test_words_over_the_map_come_and_go(self):
+        r, box = rest.Rest(), (12, 92, 616, 264)
+        over, pick = (where.OVER, "r", "Tap", True), (where.PICK, "g", "Tap", True)
+
+        def at(now):
+            c = ui.Canvas()
+            moves = r.draw(c, now, box, 320, 206)
+            return moves, [o[2] for o in c.ops if o[:2] == ("i", "veil")], c.ops
+        self.assertFalse(r.shows(5))
+        r.turn(over, True)
+        self.assertEqual(at(10)[:2], (True, []))                # (from the first picture of it on)
+        self.assertTrue(0 < at(10.2)[1][0] < rest.SHADES - 1)
+        self.assertEqual(at(12)[:2], (False, [rest.SHADES - 1]))
+        r.turn(pick, True)                                      # the veil stays for the next words
+        self.assertEqual([at(20 + t / 10)[1] for t in range(12)], [[rest.SHADES - 1]] * 12)
+        self.assertFalse(at(22)[0])
+        r.turn(None, True)
+        self.assertTrue(r.shows(30) and at(30)[0] and r.shows(30.2))
+        self.assertTrue(at(30.2)[1][0] < rest.SHADES - 1)
+        self.assertEqual(at(30.4), (False, [], []))
+        self.assertFalse(r.shows(30.4))
+        r.turn(over, False)                                     # it was so before they looked: at once
+        self.assertEqual(at(40)[:2], (False, [rest.SHADES - 1]))
+        r.turn(None, False)
+        self.assertFalse(r.shows(40))
 
     def test_the_rooms_they_walked_through(self):
         """Metroid's map colours the squares the game has as seen; the app keeps them for when Zelda is on"""
@@ -3288,7 +3323,8 @@ class Play(unittest.TestCase):
                 a.dirty = True
                 a.tick(0)
                 hides = dark and race == "true"
-                self.assertEqual("The map comes back with a light" in words(a), hides, (unlit, torches, lamp, race))
+                says = lambda: ("The map comes back with a light" in words(a)) == hides
+                self.assertTrue(until(a, says), (unlit, torches, lamp, race))
                 self.assertEqual(any(h["key"].startswith("way:") for h in a.canvas.hits), not hides)
 
     def test_the_map_goes_and_comes_at_a_door(self):

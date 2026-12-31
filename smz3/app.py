@@ -13,7 +13,7 @@ import zlib
 
 from . import emu as emu_mod
 from . import (
-    battery, bird, border, credits, fanfare, finale, game, glass, hints, hotkeys, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, prizes, qr,
+    battery, bird, border, credits, fanfare, finale, game, glass, hints, hotkeys, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, prizes, qr, rest,
     rom, route, summary, sync, title, tour, ui, voyage, where)
 from .ui import (BLACK, BLUE, BOTH, DARK, DIM, FAINT, GOLD, GREEN, H, INK, LINE, METROID, ORANGE, PANEL, RAISED, RED,
                  W, ZELDA)
@@ -110,7 +110,7 @@ class App:
         self.leaving = False
         self.atlas = mapview.Atlas(self)
         backend.image("glyphs", *ui.glyph_sheet(), bottom=True)
-        backend.image("veil", 1, 1, bytes((12, 15, 18, 205)), bottom=True)
+        backend.image("veil", *rest.veil(), bottom=True)
         for name, w, h, shapes in KNOBS:
             backend.image(name, w, h, ui.soft(w, h, shapes))
         backend.image("alarm", 160, 120 * SHADES, b"".join(bytes((255, 16, 24, 26 + 9 * i)) * (160 * 120) for i in range(SHADES)),
@@ -1701,7 +1701,7 @@ class Home(Screen):
         if scans:                               # nothing of it can be used yet
             c.hits = [h for h in c.hits if h["box"][1] < 144]
             c.areas = []
-            c.image("veil", (0, 0, 1, 1), 16, 148, W - 32, 260)
+            c.image("veil", (rest.SHADES - 1, 0, 1, 1), 16, 148, W - 32, 260)
             c.frame(110, 224, W - 220, 108)
             c.menu(W / 2, 243, "Scanning for your games", "g", "c", W - 250)
             at, n = a.scanned or (0, 0)
@@ -2294,6 +2294,8 @@ class RoomScreen(Screen):
         self.playing = None         # which of the first two the player is in, when last looked
         self.area = None
         self.lifted = None          # the screen of the game's whose veil over the map was tapped away
+        self.lifted_at = 0.0
+        self.rest = rest.Rest()     # that veil, as it comes and goes
         self.others_at = 0          # when the activity last asked what the others found for each other
         self.spoiler = self.spheres = self.state = None
         self.spoiler_view, self.spoiler_busy, self.spoiler_error = 0, False, ""
@@ -2812,16 +2814,20 @@ class RoomScreen(Screen):
             c.on_top(lambda c: self.draw_other(c, x, 98))
             c.hit("other", x, 98, 52, 48, m.turn_world)
             self.draw_close(c, x, 150, had[1])
+        veiled = rests and not self.lifted and not m.picking and not m.choosing
+        self.rest.turn((rests, "r" if rests == where.OVER else "g", "Tap to look at the map", True) if veiled else None,
+                       time.monotonic() - max(self.room.rests_at, self.lifted_at) < 1)
+        if self.rest.shows(a.now):              # (over the map while there is nobody on it)
+            c.on_top(lambda c: self.rest.draw(c, a.now, box, 320, 206) and a.animate(rush=True))
         if m.choosing and not m.picking:
             for z, n in zip((c.hits, c.pans), had):
                 del z[n:]
             c.hit("shut", *box, m.turn_shows)
             c.on_top(lambda c: self.draw_shows(c, False))
             self.draw_shows(c, True)
-        elif rests and not self.lifted and not m.picking:
+        elif veiled:
             for z, n in zip((c.hits, c.pans), had):
                 del z[n:]
-            c.on_top(lambda c: self.veil(c, rests, box))
             c.hit("veil", *box, lambda: self.lift(rests))
 
     def draw_game(self, c, m):
@@ -2903,14 +2909,8 @@ class RoomScreen(Screen):
             if n.get(v) is not None:
                 c.mid(x + w - 14, at, rh, str(n[v]), 14, ink, 0, "r")
 
-    def veil(self, c, rests, box):
-        """over the map while there is nobody on it"""
-        c.image("veil", (0, 0, 1, 1), *box)
-        c.menu(320, 206, rests, "r" if rests == where.OVER else "g", "c")
-        c.text(320, 234, "Tap to look at the map", 14, DIM, 0, "c")
-
     def lift(self, rests):
-        self.lifted = rests
+        self.lifted, self.lifted_at = rests, time.monotonic()
 
     def follow(self):
         self.map.track()
