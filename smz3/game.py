@@ -226,7 +226,9 @@ def read_items(mem, checks=None, saved=False):
     bigkeys = b(0x66) | b(0x67) << 8
     have["bigkeys"] = [d for d, bit in DUNGEONS if bigkeys >> bit & 1]
     maps = b(0x68) | b(0x69) << 8
-    have["maps"] = [d for d, bit in DUNGEONS if maps >> bit & 1]
+    have["maps"] = [d for d, bit in DUNGEONS if maps >> bit & 1] + ["HC"] * (maps >> 14 > 0)
+    compasses = b(0x64) | b(0x65) << 8
+    have["compasses"] = [d for d, bit in DUNGEONS if compasses >> bit & 1]
     done = {i for i in LOCATIONS if i < 256 and locs[i >> 3] >> (i & 7) & 1}
     done |= {i for i, c in (checks or {}).items() if _z3_done(c, f0, f3c0, f410)}
     # the quarters of each room they have been in: 8 and 4 above, 2 and 1 below

@@ -96,6 +96,7 @@ class Tracker(unittest.TestCase):
         # in A Link to the Past: its own things live, Super Metroid's from the save RAM
         ram[0xF359], ram[0xF38C], ram[0xF000 + 0x191], ram[0xF280 + 0x80] = 3, 0xC0, 0x08, 0x40
         ram[0xF411], ram[0xF36C], ram[0xF367] = 0x20, 40, 0x20
+        ram[0xF364], ram[0xF365], ram[0xF368], ram[0xF369] = 0x04, 0x10, 0x20, 0x40     # compasses, then maps
         struct.pack_into("<H", sram, 0x3922, 399)
         struct.pack_into("<H", sram, 0x3902, 0x1004)
         sram[0x20C0 + 3] = 4
@@ -105,6 +106,7 @@ class Tracker(unittest.TestCase):
         h = r["have"]
         self.assertEqual((r["game"], h["sword"], h["boomerang"], h["hearts"], h["bigkeys"], h["etank"]),
                          ("z3", 3, 3, 5, ["EP"], 3))
+        self.assertEqual((h["compasses"], h["maps"]), (["DP", "GT"], ["TH", "HC"]))
         self.assertTrue(h["morph"] and h["bombs"] and not h.get("varia"))
         self.assertEqual(r["done"], {256 + 108, 256 + 14, 256 + 40} | ({26} & set(game.LOCATIONS)))
         # in Super Metroid the other way round
@@ -1790,6 +1792,29 @@ class Play(unittest.TestCase):
         room.resting = where.PICK                               # the next time it is there again
         self.assertIn("veil", look())
 
+    def test_a_dungeons_big_key_map_and_compass(self):
+        a, r, room = screen()
+        m = r.map
+        m.game("z")
+
+        def look(place, **have):
+            room.items = {"game": "z3", "done": set(), "have": have} if have else None
+            m.inside, m.floor, a.dirty = place, 0, True
+            a.tick(0)
+            return [on for _, _, on in m._owned()], [h["key"] for h in a.canvas.hits if h["key"].startswith("own:")]
+        all_ = ["own:bigkey", "own:map", "own:compass"]
+        self.assertEqual(look("Eastern Palace", bigkeys=["EP"], maps=["DP"], compasses=["EP"]), ([True, False, True], all_))
+        for key, says in zip(all_, ("Big Key: Found", "Map: Not found", "Compass: Found")):
+            tap(a, key)
+            self.assertEqual(a.note_text, says)
+        self.assertEqual(look("Hyrule Castle", bigkeys=[], maps=["HC"]), ([True], ["own:map"]))
+        for place, have in (("Castle Tower", {"maps": ["HC"]}), ("Eastern Palace", {}), (None, {"maps": ["EP"]})):
+            self.assertEqual(look(place, **have), ([], []))         # none there, not known yet, out in the world
+        for place in mapview.CODES:                                 # a place shown whole keeps clear of them
+            for f in where.floors(place):
+                x, w, _, t = m._fit(place, f, len(where.floors(place)) > 1, m.box_h, False)[:4]
+                self.assertLessEqual(x + w / 2 + f["b"][2] * t / 2, m.box_x + m.box_w - 54)
+
     def test_words_over_the_map_come_and_go(self):
         r, box = rest.Rest(), (12, 92, 616, 264)
         over, pick = (where.OVER, "r", "Tap", True), (where.PICK, "g", "Tap", True)
@@ -2458,7 +2483,7 @@ class Play(unittest.TestCase):
         self.assertEqual((m.follow, m.floor), (False, 1))
         m.set_zoom(True)
         a.tick(0)
-        self.assertEqual(m._fit(where.floors("Eastern Palace")[1], True, m.box_h, True)[0], m.box_x)    # closer, the map goes on
+        self.assertEqual(m._fit("Eastern Palace", where.floors("Eastern Palace")[1], True, m.box_h, True)[0], m.box_x)    # closer, the map goes on
         tap(a, "floor:0")                           # beneath the floors, which still take the taps
         self.assertEqual((m.follow, m.floor), (False, 0))
         m.set_zoom(False)
@@ -3433,7 +3458,7 @@ class Play(unittest.TestCase):
                     a.dirty = True
                     a.tick(0)
                     f = where.floors(p)[m.floor]
-                    x, w, side, t = m._fit(f, len(where.floors(p)) > 1, high, False)[:4]
+                    x, w, side, t = m._fit(p, f, len(where.floors(p)) > 1, high, False)[:4]
                     wide, tall = f["b"][2] * t, f["b"][3] * t
                     self.assertTrue(wide <= w and tall <= high, (p, m.floor))
                     self.assertTrue(wide > w - 45 or tall > high - 45, (p, m.floor, wide, tall))

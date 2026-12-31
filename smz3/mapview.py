@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from . import ending, game, icons, mapmaker, menus, names, players, prizes, rest, route, ui, where, zebes
+from . import ending, game, icons, keyring, mapmaker, menus, names, players, prizes, rest, route, ui, where, zebes
 from .mapmaker import MARKS, PLACES
 from .ui import BG, BLACK, DIM, GOLD, INK, PANEL, RAISED
 
@@ -26,6 +26,8 @@ OTHERS = ("#FF8FC8", "#7FD8FF", "#FFC04D", "#9BE86A", "#C9A2FF", "#FF8A6B", "#5F
 DUNGEONS = ("Hyrule Castle", "Castle Tower", "Eastern Palace", "Desert Palace", "Tower of Hera", "Palace of Darkness",
             "Swamp Palace", "Skull Woods", "Thieves' Town", "Ice Palace", "Misery Mire", "Turtle Rock",
             "Ganon's Tower")
+CODES = {n: d for d, n, _ in keyring.LIGHT + keyring.DARKER if d != "CT"}       # those with a map to find
+OWN = ("bigkeys", "bigkey", "Big Key"), ("maps", "map", "Map"), ("compasses", "compass", "Compass")
 # the clouds around the two worlds; nothing else there has these colours
 CLOUDS = {bytes.fromhex(c + "ff") for c in ("efefff", "dee7f7", "d6deef", "ced6e7", "bdcede",
                                             "e7d6d6", "decec6", "d6c6bd", "cebdb5", "c6b5a5")}
@@ -1208,6 +1210,7 @@ class MapView:
             self._metroid(c, top, h)
         elif self.inside is not None:
             self._indoors(c, top, h)
+            self._owns(c, top)
         else:
             self._worlds(c, top, h)
         if self.view == "z" or self.dawn:
@@ -1252,7 +1255,7 @@ class MapView:
         if key[0] != "in":
             return True
         f = where.floors(key[1])[key[2]]
-        size, cave = self._fit(f, len(where.floors(key[1])) > 1, self.box_h, False)[4:]
+        size, cave = self._fit(key[1], f, len(where.floors(key[1])) > 1, self.box_h, False)[4:]
         atlas = self.app.atlas
         return all([atlas.room(r[2], size, cave) or r[2] in atlas.bad or atlas.error for r in f["r"]])
 
@@ -1903,11 +1906,11 @@ class MapView:
         self.inside, self.floor, self.cam, self.chosen, self.landed = place, floor, [x, y], LANDED, (place, floor, x, y)
         self.app.note("%s %s" % (name(place), label) if label else name(place))
 
-    def _fit(self, f, bar, h, zoom):
+    def _fit(self, place, f, bar, h, zoom):
         """how a floor lies in the box, beside the bar with the floors -> (left, width, pixels a room and a tile, the
         size of the pictures it takes, the tiles of a cave)"""
         x = max(4, self.box_x) + 60 if bar and not zoom else self.box_x
-        w = self.box_x + self.box_w - x
+        w = self.box_x + self.box_w - x - (56 if place in CODES and not zoom else 0)     # (_owns() has its place there)
         fit = min((w - 8) / f["b"][2], (h - 8) / f["b"][3])
         # a small place fills the box too, but for a rim that the buttons on its doors need
         fill = max(min(fit, 8), min((w - 2 * RIM) / f["b"][2], (h - 2 * RIM) / f["b"][3]))
@@ -1923,9 +1926,9 @@ class MapView:
         f, me = floors[self.floor], self.glide()
         own = me if me and me[0] == ("in", self.inside, self.floor) else None
         bar, edge = len(floors) > 1, max(4, self.box_x)
-        x, w = self._fit(f, bar, h, self.zoom)[:2]
+        x, w = self._fit(self.inside, f, bar, h, self.zoom)[:2]
         bx, by, bw, bh = f["b"]
-        _, _, side, t, size, cave = self._fit(f, bar, h, self.zoom)
+        _, _, side, t, size, cave = self._fit(self.inside, f, bar, h, self.zoom)
         middle, missing = (bx + bw / 2, by + bh / 2), []
 
         def paint(c, mx, my):
@@ -1968,6 +1971,35 @@ class MapView:
             for i in range(len(floors)):
                 c.hit("floor:%d" % i, edge, low - (i + 1) * each, 56, each, lambda i=i: self.pick_floor(i))
             c.on_top(lambda c: self._floors(c, floors, edge, low, each))
+
+    def _owned(self):
+        """what they have of this dungeon's own: [(icon, its name, whether they have it)]"""
+        d, have = CODES.get(self.inside), (self.room.items or {}).get("have")
+        if not d or have is None:
+            return []
+        return [(icon, name, d in have.get(k, ())) for k, icon, name in OWN if d != "HC" or k == "maps"]
+
+    def _owns(self, c, top):
+        """its big key, map and compass, where the world has its sun: a tower like the one with the floors"""
+        got, x, y = self._owned(), self.box_x + self.box_w - 52, top + 7
+        if got:
+            self.app.sheet("icons")
+
+        def draw(c):
+            c.rect(x - 2, y - 2, 50, 40 * len(got) + 10, BLACK, 8)
+            c.plate(x, y, 46, 40 * len(got) + 6, c.th.raised, c.th.edge)
+            for i, (icon, _, on) in enumerate(got):
+                b = y + 3 + i * 40
+                if c.pressed == "own:" + icon:
+                    c.rect(x + 3, b + 1, 40, 38, INK, 4)
+                elif i:
+                    c.rect(x + 7, b, 32, 1, c.th.edge)
+                c.image("icons", icons.source(icon, on), x + 7, b + 4, 32, 32)
+        if got:
+            c.on_top(draw)
+        for i, (icon, name, on) in enumerate(got):
+            c.hit("own:" + icon, x, y + 3 + i * 40, 46, 40,
+                  lambda s=name + (": Found" if on else ": Not found"): self.app.note(s))
 
     def _floors(self, c, floors, x, low, each):
         """a tower with a place's floors, over the map: that one goes on beneath it"""
