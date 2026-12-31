@@ -6436,6 +6436,19 @@ class Eggs(unittest.TestCase):
             self.assertEqual((low[1:3], her[1:3]), ((-1, 3), (-1, -up - 1)))
         self.assertEqual(len(have), 2)
 
+    def test_the_great_fairys_stars_are_few_pictures(self):
+        have, dice = {}, random.Random(3)
+        f = folk.Folk("none", lambda name, pic: have.update({name: pic}))
+        f.tiles.tile = lambda t, sheets: [[1] * 8 for _ in range(8)]
+        for n in range(200):                                    # they are never twice in the same places
+            stars = tuple((dice.randrange(-12, 19), dice.randrange(-36, 0), dice.choice(folk.SPARKS), 2, 0, 0) for _ in range(15))
+            body = tuple((x, y, t + n % 3 * 2, 5, turned, 1) for x, y, t, turned in ((-4, -32, 0x18A, 0), (4, -32, 0x18A, 1)))
+            f.seen({0: (folk.QUEEN, 100, 90, stars + body + ((0, 10, 0x6C, 4, 0, 1),), True)}, bytes(4), bytes(256), 5, 1 + n / 15)
+            pics = f.rows[0][1]
+            self.assertEqual(len(pics), 17)
+            self.assertEqual({p[1:3] for p in pics[2:]}, {(x - 1, y - 1) for x, y, *_ in stars})
+        self.assertEqual(len(have), 3 + 1 + len(folk.SPARKS))
+
     def test_who_is_there_is_read_at_the_same_go(self):
         e, asked = self.game(), []
         e.data[0x10], e.loads, e.held = 7, 0, set()

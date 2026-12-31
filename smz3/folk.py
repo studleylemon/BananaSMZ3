@@ -29,6 +29,7 @@ OUTDOORS = 0x74                     # what is in the second place there, the onl
 LATER = 0x73, (0x52, 0x53, 0x5A, 0x5B)     # and of the others, by their numbers in SHEETS: in the last place these have the other half
 PLAIN = range(0x73, 0x7F)           # those that aren't packed
 SHADOWS = 0x6C, 0x38                # the tiles of what lies on the ground beneath one who flies: a picture of its own
+SPARKS = 0x80, 0x83, 0xB7, 0xC7     # those of the stars about the great fairy, never twice in the same places: one picture for each kind
 KEEPS = 60                          # pictures
 
 TURNS, TURN = (3, 2, 0, 1), 4 / 60  # how the portal's picture is turned, one after the other, and for how long
@@ -145,7 +146,9 @@ class Folk:
                 was = None
             if shown:                       # (how high she flies over it is no other picture)
                 low = [s for s in shown if s[2] in SHADOWS]
-                pics = tuple(filter(None, (self._picture(those, sheets, colors) for those in (low, [s for s in shown if s not in low]) if those)))
+                stars = [s for s in shown if s[2] in SPARKS] if kind == QUEEN else []
+                each = [low, [s for s in shown if s not in low and s not in stars]] + [[s] for s in reversed(stars)]
+                pics = tuple(filter(None, (self._picture(those, sheets, colors) for those in each if those)))
             else:
                 pics = was and not near and was[1]
             if pics:                        # (who is off the screen shows as he was last seen)
