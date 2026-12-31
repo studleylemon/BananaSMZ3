@@ -677,11 +677,18 @@ class MapView:
 
     def _places(self, c, top, h):
         c.frame(12, top, 616, h)
-        c.button("world", 20, top + 7, 122, 34, "World map", self.whole, size=15)
+        down = c.pressed == "world"             # back to the map, not one of the lists beside it: an arrow and an outline
+        ink = BLACK if down else INK
+        c.plate(20, top + 7, 126, 34, INK if down else c.th.back_low, INK if down else c.th.lit)
+        c.glyph("left_s", 24, top + 7, 24, 34, ink)
+        c.mid(50, top + 7, 34, "World map", 15, ink, 1, "l", 92)
+        c.hit("world", 20, top + 7, 126, 34, self.whole)
+        c.ring("world", 20, top + 7, 126, 34)
+        c.rect(154, top + 11, 2, 26, c.th.line)
         for i, n in enumerate(("Dungeons", "Light World", "Dark World")):
-            k, x = "group:%d" % i, 150 + i * 158
-            c.chip(k, x, top + 7, 154, 34, n, i == self.group, 15)
-            c.hit(k, x, top + 7, 154, 34, lambda i=i: self.pick_group(i))
+            k, x = "group:%d" % i, 164 + i * 154
+            c.chip(k, x, top + 7, 148, 34, n, i == self.group, 15)
+            c.hit(k, x, top + 7, 148, 34, lambda i=i: self.pick_group(i))
         all_, me = self.places(self.group), self.me()
         here = me[0][1] if me and me[0][0] == "in" else None
         show = self.show_now == CAN and self.room.reach

@@ -6662,6 +6662,7 @@ class Route(unittest.TestCase):
 
     def test_the_line_moves_without_a_new_page(self):
         """a step doesn't draw the page again while a way shows, only the line"""
+        others = set(threading.enumerate())
         a, r, room = screen()
         a.sheets.add("icons")
         m, x, real, pages = r.map, route.ROOMS[0x91F8], a.draw, []
@@ -6676,6 +6677,9 @@ class Route(unittest.TestCase):
         a.dirty = True
         for _ in range(3):
             a.tick(0)
+            for t in set(threading.enumerate()) - others:       # (what it does aside at its start asks for a page, too)
+                t.join(2)
+        a.tick(0)
         a.draw = lambda: (pages.append(1), real())[1]
         lines = []
         for to in (2.1, 2.3, 2.6, 3, 3.4, 4):
