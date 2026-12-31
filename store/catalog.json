@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.7.0/BananaSMZ3-2.7.0.zip",
-    "version": "2.7.0",
-    "sha256": "f8a2e911c5db68f518772f278cf397ddff3394914fc2ac4522c842fd78f8a518",
-    "size": 4670452,
-    "notes": "**New**\n- Out of Power Bombs in Super Metroid? Get 5 more on the Items page (not in race seeds)\n- Your save slot stays selected the next time you start the game\n\n**Fixed**\n- Route lines start at Samus and follow the real path through each room\n- A tapped room is outlined in green, so it stands out from the route"
+    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.7.1/BananaSMZ3-2.7.1.zip",
+    "version": "2.7.1",
+    "sha256": "4e0fa43a6cc2c8c5fef028b199119eb66dac56aa5d40aec33093d3f546079067",
+    "size": 4670816,
+    "notes": "**Fixed**\n- Zoomed maps line up exactly with the room outline, the route and the item marks\n- Power Bombs are only offered if you don't have Bombs"
    },
    "package": {
     "root": "bananasmz3",
