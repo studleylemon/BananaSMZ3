@@ -590,11 +590,13 @@ def now(seed, items, received=()):
 
 
 def reach(seed, items, received=()):
-    """-> (the treasures they can get now, those they can once they beat a boss they are ready for)"""
+    """-> (the treasures they can get now, those they can once they beat a boss they are ready for, those that only a
+    bomb is missing for)"""
     inv, won = inventory(seed, items, received), _won(items["have"])
     can = State(seed, inv, won).all() | _open(seed, inv, won, items)
     # with every boss they are ready for beaten, and those there are
     ready = State(seed, inv)
     could = {k: ready.prize(k) if k in ("Agahnim", "PendantGreen") else ready[k] for k in won}
     soon = State(seed, inv, {k: max(int(v), int(could[k])) for k, v in won.items()}).all()
-    return can - items["done"], soon - can - items["done"]
+    walls = can & game.walled(items) - items["done"]
+    return can - items["done"] - walls, soon - can - items["done"], walls

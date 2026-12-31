@@ -1044,9 +1044,13 @@ class MapView:
     def count(self, name, ids, sm):
         left, n = len([i for i in ids if i not in self.done]), len(ids)
         if left and self.show_now == CAN and self.room.reach:
-            can = self.can(ids)
+            can, walls = self.can(ids), sum(1 for i in ids if i in self.room.reach[2])
+            bombs = "%d %s bombs" % (walls, "needs" if walls == 1 else "need")
             if can:
-                return name + (": %d of the %d left reachable now" % (can, left) if left > 1 else ": reachable now")
+                return name + (": %d of the %d left reachable now" % (can, left) if left > 1 else ": reachable now") + (
+                    ", " + bombs if walls else "")
+            if walls:
+                return name + (": needs bombs" if left == 1 else ": all need bombs" if walls == left else ": " + bombs)
             soon = any(i in self.room.reach[1] for i in ids)
             return name + (": reachable once you beat a boss" if soon else ": not reachable yet")
         return name + (": %d of %d %s" % (n - left, n, "found" if sm else "opened") if n > 1 else
@@ -1295,7 +1299,7 @@ class MapView:
         self.marked = []                # those that show
         at = None
         show = self.show_now
-        now, soon = self.room.reach or ((), ())
+        now, soon = (self.room.reach or ((), ()))[:2]
         eye = bool(self.items())        # (then the places with many come last: their numbers lie over the items)
         rows = [(all(i in self.done for i in s[3]), s) for s in spots]
         for closed, (x, y, name, ids, place) in sorted(rows, key=lambda r: (not r[0], eye and len(r[1][3]) > 2, r[1][1])):

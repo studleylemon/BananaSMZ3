@@ -4147,7 +4147,7 @@ class Play(unittest.TestCase):
             return c
 
         def tells(show, done=(), now=()):
-            a.settings["map_show"], m.done, room.reach = show, set(done), (set(now), set())
+            a.settings["map_show"], m.done, room.reach = show, set(done), (set(now), set(), set())
             room.items = dict(room.items, done=set(done))
             seen = set(look(two[4], two[0])[0])
             a.note_text = ""
@@ -4197,7 +4197,7 @@ class Play(unittest.TestCase):
         r.treasures = {k: ("Lamp", own) for k in game.LOCATIONS}
 
         def five(show, done, now=()):
-            a.settings["map_show"], m.done, room.reach = show, set(z[4][:done]), (set(now), set())
+            a.settings["map_show"], m.done, room.reach = show, set(z[4][:done]), (set(now), set(), set())
             out = []
             for zoom in (False, True):
                 c = canvas()
@@ -4213,7 +4213,7 @@ class Play(unittest.TestCase):
                          [(0, []), (1, []), (2, []), (0, ["3"]), (0, ["5"])])
         m.done = set()
         z = next(z for z in mapview.PLACES["z"] if z[5] and len(z[4]) == 2)
-        a.settings["map_show"], room.reach = mapview.CAN, ({z[4][0]}, set())    # one of two in reach: a dot for the other
+        a.settings["map_show"], room.reach = mapview.CAN, ({z[4][0]}, set(), set())    # one of two in reach: a dot for the other
         c = canvas()
         m._marks(c, [(300, 200, z[3], z[4], z[5])])
         self.assertEqual(sum(o[0] == "i" for o in c.ops), 1)
@@ -4724,7 +4724,7 @@ class Play(unittest.TestCase):
         count = lambda q: m.count(q[3], q[4], False)
         self.assertEqual(count(z["Pegasus Rocks"]), "Pegasus Rocks: reachable now")
         self.assertEqual(count(z["King's Tomb"]), "King's Tomb: not reachable yet")
-        room.reach = room.reach[0], {276}
+        room.reach = room.reach[0], {276}, set()
         self.assertEqual(count(z["King's Tomb"]), "King's Tomb: reachable once you beat a boss")
         for zoom in (False, True):                              # and the colours are there
             a.settings["map_zoom"] = zoom
@@ -4863,7 +4863,7 @@ class Play(unittest.TestCase):
         s.prizes["EasternPalace"] = "PendantGreen"
         s.keys = {358: "KeyCT", 357: "KeyCT", 362: "BigKeyEP"}
         have = {"sword": 2, "lamp": 1, "bow": 1, "boots": 1}
-        look = lambda done=(), **more: logic.reach(s, {"have": dict(have, **more), "done": set(done)})
+        look = lambda done=(), **more: logic.reach(s, {"have": dict(have, **more), "done": set(done)})[:2]
         now, soon = look()
         self.assertTrue(358 not in now | soon and 300 not in now | soon)     # keys first
         now, soon = look([357, 358], bigkeys=["EP"])
@@ -4872,6 +4872,64 @@ class Play(unittest.TestCase):
         self.assertTrue({273, 300} <= now)
         self.assertFalse((now | soon) & {357, 358})                          # what is open is done
         self.assertIn(348, logic.reach(s, {"have": have, "done": set()}, [0xA0])[0])   # a key another player sent
+
+    def test_a_wall_takes_a_bomb(self):
+        """without any, what lies behind a cracked wall waits, unless the wall is gone already"""
+        look = lambda walls=(), done=(), **have: logic.reach(
+            logic.Seed(), {"have": dict({"z3bombs": 0}, **have), "done": set(done), "walls": set(walls)})
+        now, _, walls = look()
+        self.assertEqual(walls, {500, 282, 277, 506, 319, 307, 308, 309, 310, 507, 297, 298, 299})
+        self.assertFalse(now & walls)
+        self.assertTrue({283, 278, 347} <= now)                    # (beside such walls: as ever)
+        self.assertEqual(look(z3bombs=1)[0], now | walls)
+        self.assertFalse(look(z3bombs=1)[2])
+        self.assertEqual(look(boots=1)[2], walls - {297, 298, 299})         # they break Sahasrahla's
+        self.assertIn(348, look(glove=1)[2])
+        self.assertIn(348, look(glove=1, boots=1)[0])
+        self.assertIn(348, look([("room", 0x11, 1)], glove=1)[0])           # either wall will do
+        self.assertIn(500, look([("room", 0x10A, 0)])[0])
+        self.assertNotIn(500, look(done=[500])[2])
+        dark = dict(pearl=1, glove=2)
+        self.assertTrue({330, 340, 344} <= look(**dark)[2])
+        now = look([("ow", 0x74)], **dark)
+        self.assertTrue(344 in now[0] and 340 in now[2])                    # (another one inside)
+        self.assertIn(340, look([("ow", 0x74), ("room", 0x11E, 0)], **dark)[0])
+        self.assertTrue(set(game.BOMB) | set(game.DASH) <= set(logic.HOME))
+
+    def test_bombs_and_broken_walls_are_read(self):
+        for z3 in (True, False):
+            ram, sram = bytearray(0x20000), bytearray(0x8000)
+            sram[0x3E1:0x3E3] = b"\xaa\x55"
+            struct.pack_into("<H", sram, game.GAME_FLAG, 0 if z3 else 0xFFFF)
+            ram[0x10], ram[0x998] = 7, 8
+            mem = game.Memory(lambda at, n: bytes(ram[at - 0x7E0000:][:n]), lambda at, n: bytes(sram[at:at + n]))
+            it = game.read_items(mem, {})
+            self.assertEqual((it["have"]["z3bombs"], it["walls"]), (0, set()))
+            save, items = (ram, 0xF340) if z3 else (sram, 0x3B40)
+            f0 = 0xF000 if z3 else 0
+            save[items + 3] = 4
+            struct.pack_into("<H", save, f0 + 0x10A * 2, 0x8000)
+            struct.pack_into("<H", save, f0 + 0x11 * 2, 0x4000)
+            save[f0 + 0x280 + 0x74] = 2
+            it = game.read_items(mem, {})
+            self.assertEqual((it["have"]["z3bombs"], it["walls"]),
+                             (1, {("room", 0x10A, 0), ("room", 0x11, 1), ("ow", 0x74)}))
+            save[items + 3], save[items + 0x35] = 0, 3                      # (on their way)
+            self.assertEqual(game.read_items(mem, {})["have"]["z3bombs"], 1)
+            if z3:                                                          # the room they are in says it first
+                ram[0x1B], ram[0xA0], ram[0x401] = 1, 0x2F, 0x80
+                self.assertIn(("room", 0x2F, 0), game.read_items(mem, {})["walls"])
+
+    def test_the_map_says_what_needs_bombs(self):
+        a, r, room = screen(map_zoom=False, map_show=mapview.CAN)
+        room.items = {"have": {"z3bombs": 0}, "done": set(), "game": "z3", "walls": set()}
+        room.reach = logic.reach(logic.Seed(), room.items)
+        z = {q[3]: q for q in mapview.PLACES["z"]}
+        count = lambda n: r.map.count(n, z[n][4], False)
+        self.assertEqual(count("Aginah's Cave"), "Aginah's Cave: needs bombs")
+        self.assertEqual(count("Blind's Hideout"), "Blind's Hideout: 4 of the 5 left reachable now, 1 needs bombs")
+        self.assertEqual(count("Mini Moldorm Cave"), "Mini Moldorm Cave: all need bombs")
+        self.assertEqual(r.map.can(z["Aginah's Cave"][4]), 0)
 
     def test_a_loaded_state_shows_at_once(self):
         """without a step, on every page, and also when the map was dragged elsewhere or a list was open"""

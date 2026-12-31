@@ -3323,7 +3323,7 @@ class RoomScreen(Screen):
                     pass                            # (by what is known, then)
             events = {e["id"]: e for got in [*r.others.values(), r.events] for e in list(got.values())}
             items, received = counted
-            can = r.reach[0] if r.reach else ()
+            can = r.reach[0] | r.reach[2] if r.reach else ()       # (bombs lie about everywhere)
             if self.need is None:
                 self.need = hints.needed(self.spoiler, self.steps, self.state, r.worlds)
             return hints.find(self.spoiler, self.steps, self.state, r.worlds, events.values(), r.world or 0,
