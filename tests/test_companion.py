@@ -2443,6 +2443,8 @@ class Play(unittest.TestCase):
         self.assertIn("Hyrule", words(a))
         tap(a, "places")
         self.assertIn("Hyrule", words(a))
+        self.assertEqual([w for w in words(a) if w in ("Dungeons", "Light World", "Dark World")], ["Light World", "Dark World", "Dungeons"])
+        tap(a, "group:2")
         self.assertEqual([w for w in words(a) if w in mapview.DUNGEONS], list(mapview.DUNGEONS))
         tap(a, "place:Swamp Palace")                # a dungeon opens
         self.assertEqual((m.inside, m.picking, m.follow), ("Swamp Palace", False, False))
@@ -2451,7 +2453,7 @@ class Play(unittest.TestCase):
         self.assertEqual((m.inside, m.world, m.target[3]), (None, 1, "Swamp Palace"))
         self.assertIn("Swamp Palace", words(a))
         tap(a, "places")
-        tap(a, "group:1")
+        tap(a, "group:0")
         tap(a, "place:Bombos Tablet")               # nothing to go into: shown on the world
         self.assertEqual((m.inside, m.world, m.target[3]), (None, 0, "Bombos Tablet"))
         a.set("map_zoom", True)
@@ -2465,6 +2467,36 @@ class Play(unittest.TestCase):
         self.assertEqual((m.inside, m.target, m.picking), (None, None, False))
         tap(a, "follow")
         self.assertTrue(m.follow)
+        # it opens on the list of where one is
+        a.settings["map_zoom"] = False
+        cave = {"g": "z", "room": 0x10B, "door": 0, "x": 20, "y": 20}
+        for at, out, group in (({"g": "z", "w": 0, "x": 60, "y": 90}, None, 0), ({"g": "z", "w": 1, "x": 60, "y": 90}, None, 1),
+                               ({"g": "z", "room": 0x70, "door": 4, "x": 16, "y": 9}, {"g": "z", "w": 0, "x": 128, "y": 110}, 2),
+                               (cave, {"g": "z", "w": 1, "x": 60, "y": 90}, 1), (cave, {"g": "z", "w": 0, "x": 60, "y": 90}, 0)):
+            room.where, room.outdoors = at, out
+            a.moved()
+            m.track()
+            a.dirty, end = True, time.monotonic() + 3
+            a.tick(0)
+            while (a.dirty or a.held(a.now)) and time.monotonic() < end:     # (a door darkens the map for a moment first)
+                a.tick(.01)
+            tap(a, "places")
+            self.assertEqual((m.picking, m.group), (True, group), at)
+            tap(a, "group:%d" % ((group + 1) % 3))                  # another one stays while it is open
+            a.tick(0)
+            self.assertEqual(m.group, (group + 1) % 3)
+            tap(a, "places")
+        room.where, room.outdoors = {"g": "s", "a": 1, "x": 9, "y": 8}, None      # in Metroid: what the map shows
+        a.moved()
+        a.settings["map_zoom"] = True
+        for world in (1, 0):
+            m.look()
+            m.game("z")
+            m.inside, m.world, a.dirty = None, world, True
+            a.tick(0)
+            tap(a, "places")
+            self.assertEqual(m.group, world)
+            tap(a, "places")
 
     def test_no_tabs_before_the_game(self):
         a, r, room = screen()

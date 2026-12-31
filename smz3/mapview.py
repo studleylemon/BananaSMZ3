@@ -654,7 +654,16 @@ class MapView:
 
     def turn_places(self):
         self.picking, self.choosing = not self.picking, False
+        if self.picking:
+            self.pick_group(self.group_here())
         self.app.dirty = True
+
+    def group_here(self):
+        """the list the player is in: a dungeon's, or their world's; where the game doesn't tell, what the map shows"""
+        me, out = self.me(), self.outdoors()
+        if (me[0][1] if me and me[0][0] == "in" else None if out else self.inside) in DUNGEONS:
+            return 2
+        return out[0] if out else self.world if self.zoom or self.inside is not None else self.group
 
     def show(self, z):
         """a place on the world's map"""
@@ -670,9 +679,9 @@ class MapView:
     @staticmethod
     def places(group):
         """what to choose from: the dungeons, or what else a world has -> [(name, ids, place's row or None)]"""
-        if group == 0:
+        if group == 2:
             return [(n, ids_in(n), None) for n in DUNGEONS]
-        out = [(z[3], z[4], z) for z in PLACES["z"] if z[0] == group - 1 and z[5] not in DUNGEONS]
+        out = [(z[3], z[4], z) for z in PLACES["z"] if z[0] == group and z[5] not in DUNGEONS]
         return sorted(out, key=lambda p: p[0])
 
     def _places(self, c, top, h):
@@ -685,7 +694,7 @@ class MapView:
         c.hit("world", 20, top + 7, 126, 34, self.whole)
         c.ring("world", 20, top + 7, 126, 34)
         c.rect(154, top + 11, 2, 26, c.th.line)
-        for i, n in enumerate(("Dungeons", "Light World", "Dark World")):
+        for i, n in enumerate(("Light World", "Dark World", "Dungeons")):
             k, x = "group:%d" % i, 164 + i * 154
             c.chip(k, x, top + 7, 148, 34, n, i == self.group, 15)
             c.hit(k, x, top + 7, 148, 34, lambda i=i: self.pick_group(i))
@@ -1881,7 +1890,7 @@ class MapView:
     def _fit(self, f, bar, h, zoom):
         """how a floor lies in the box, beside the bar with the floors -> (left, width, pixels a room and a tile, the
         size of the pictures it takes, the tiles of a cave)"""
-        x = max(4, self.box_x) + 52 if bar else self.box_x
+        x = max(4, self.box_x) + 60 if bar else self.box_x
         w = self.box_x + self.box_w - x
         fit = min((w - 8) / f["b"][2], (h - 8) / f["b"][3])
         # a small place fills the box too, but for a rim that the buttons on its doors need
@@ -1940,7 +1949,10 @@ class MapView:
             c.on_top(say)
         c.unclip()
         if bar:
-            each = min(40, h / len(floors))
+            each = min(40, (h - 4) / len(floors))
+            tall = round(each * len(floors))
+            c.plate(edge, top + h - tall - 4, 56, tall + 8, c.th.back_low, c.th.edge)       # not a part of the map
+            edge += 4
             for i, g in enumerate(floors):
                 y, on = top + h - (i + 1) * each, i == self.floor
                 inside = [n for q in g["i"] for n in q[3]]
