@@ -104,6 +104,7 @@ You can use one pack for both games, or a different one for each. It needs a see
 **Maps**
 - Live maps of both games that follow you, with dungeons and caves
 - Pinch or use the slider to zoom Zelda's maps
+- Tap a bird on Zelda's map to fly there, once you have the flute and its bird (not in race seeds)
 - Tap a room on Super Metroid's map to see its name
 - Out of Power Bombs, and no Bombs either? Get 5 more on the Items page, under Metroid (not in race seeds)
 - What you can reach now, by samus.link's own rules for your seed
@@ -121,6 +122,7 @@ You can use one pack for both games, or a different one for each. It needs a see
 - A tutorial of the touch screen
 - Automatic tracking: items and finds update as you play, with nothing to mark by hand
 - Item trackers for both games, and counts by area
+- Tap an item to put it in Link's hand, or to turn it on or off for Samus (not in race seeds)
 - Hints that say who should look where next, without saying what is there
 - The full spoiler log, hidden until you ask for it (race seeds stay locked)
 - Warnings for Super Metroid rooms you could get stuck in

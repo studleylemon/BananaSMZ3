@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.1.1/SMZ3-DS-3.1.1.zip",
-    "version": "3.1.1",
-    "sha256": "f3c3d9bde89037d4ecbdd79175ca3be01083d569cd49d6ae763f3f88c5084ba1",
-    "size": 4680400,
-    "notes": "**Fixed**\n- The game could close right after starting when Play was pressed twice.\n- \"World map\" now opens the world you're in, also from a dungeon or cave in the Dark World."
+    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.2.0/SMZ3-DS-3.2.0.zip",
+    "version": "3.2.0",
+    "sha256": "adb66368af2c0a8e273b984145c52840e38b15e91e8a73b910d9a8a00850af6b",
+    "size": 4736941,
+    "notes": "**New**\n- Tap an item on the Items page to use it: Link takes it in his hand, and Samus turns suits, beams and abilities on or off.\n- Birds on Zelda's map mark where the flute can take you. Tap one to fly there.\n- Zelda's map shows the warps to the Dark World.\n- Dungeon maps show the boss in its room.\n- The touch screen joins in during boss fights and other big moments. There are a few new easter eggs to find, too.\n\n**Changed**\n- The Zelda and Metroid pages under Items count only their own game's items.\n- In race seeds, tapping items and flying by map are off."
    },
    "package": {
     "root": "smz3ds",
@@ -94,7 +94,7 @@
      "bin/qmunana"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "qmunana",
@@ -812,7 +812,7 @@
      "bin/bilinana"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "bilinana",
@@ -864,7 +864,7 @@
      "bin/manganana"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "manganana",
@@ -969,7 +969,7 @@
      "launch.sh"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "bananafilemanager",
@@ -1025,7 +1025,7 @@
      "{dest}"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "bananaair",
@@ -1080,7 +1080,7 @@
      "bin/menutrim"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "twinana",
@@ -1133,7 +1133,7 @@
      "langpick.py"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "easyrpg",
@@ -1185,7 +1185,7 @@
      "merge-systems.py"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)",
+    "version_match": "([0-9]+(?:[.][0-9]+)*)",
     "post_install": "install.sh",
     "pre_remove": "uninstall.sh"
    },
@@ -1342,7 +1342,7 @@
      "bin/dbclient"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "rgdsssh",
@@ -1393,7 +1393,7 @@
      "moon"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "rgdsmoon",
@@ -1443,7 +1443,7 @@
      "touge"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "tougepocket",
@@ -1495,7 +1495,7 @@
      "bananachat"
     ],
     "version_file": "VERSION",
-    "version_match": "([0-9]+\\.[0-9]+\\.[0-9]+)"
+    "version_match": "([0-9]+(?:[.][0-9]+)*)"
    },
    "menu": {
     "system": "bananachat",
