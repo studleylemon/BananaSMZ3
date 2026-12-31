@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.9.0/BananaSMZ3-2.9.0.zip",
-    "version": "2.9.0",
-    "sha256": "dce8030c812fd558dc5ba7f0d8c37e5660275d450318ad259ecbf0d7d8feef5f",
-    "size": 4674815,
-    "notes": "**New**\n- The left stick moves Link and Samus too. The D-pad still works.\n- Zelda caves with several floors, like Paradox Cave, have floor buttons on the map, just like the castles.\n- Routes are beginner friendly: they ask for a simple wall jump or two at most.\n\n**Fixed**\n- The Zelda map opens faster the first time.\n- Routes to save and refill stations stop where you can't get through yet, like the one below Dachora Room without the Speed Booster."
+    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.9.1/BananaSMZ3-2.9.1.zip",
+    "version": "2.9.1",
+    "sha256": "4cb76ac22af68fd137c6574670b93cb35cbdca0139a6166917b33f241ebe9012",
+    "size": 4675112,
+    "notes": "**New**\n- On the map, the item you tap has a white box. The gold box is only for where your route leads.\n\n**Fixed**\n- Routes that stop at something you can't pass yet no longer run past it and back, like in Dachora Room.\n- Deleting the same game twice in a row no longer closes the app."
    },
    "package": {
     "root": "bananasmz3",
