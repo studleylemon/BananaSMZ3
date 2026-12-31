@@ -1,12 +1,17 @@
-# 3.2.0
+# 3.3.0
 
 **New**
-- Tap an item on the Items page to use it: Link takes it in his hand, and Samus turns suits, beams and abilities on or off.
-- Birds on Zelda's map mark where the flute can take you. Tap one to fly there.
-- Zelda's map shows the warps to the Dark World.
-- Dungeon maps show the boss in its room.
-- The touch screen joins in during boss fights and other big moments. There are a few new easter eggs to find, too.
+- Each new sword and the Silver Arrows get their own full-screen scene, whether you find them or another player sends them
+- A full-screen scene when the hand from the ceiling grabs you
+- Doors, bombable walls and floors on Zelda's room maps are open or shut as they are in the game
+- Opened chests are shown open on the room maps
+- The people of Hyrule are on the room maps, and they move
+- Fairy magic on the touch screen when fairies heal you
+- The Mirror's return portal is on the map
+- When you choose where to start in Zelda, the map shows that place
+- Another surprise is hidden in Hyrule
 
 **Changed**
-- The Zelda and Metroid pages under Items count only their own game's items.
-- In race seeds, tapping items and flying by map are off.
+- Warps you can't reach yet are gray, and so is the Flute's bird when it can't come
+- Items can be tapped for either game, whichever one you are in
+- Lanmolas' three worms are on the map during the fight
