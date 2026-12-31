@@ -11,7 +11,7 @@
    "developer": "studleylemon",
    "genre": "Randomizer",
    "players": "1-16",
-   "releasedate": "20261230T000000",
+   "releasedate": "20261231T000000",
    "accent": "#7a4bd0",
    "summary": "[Community] Two worlds. One quest. Super Metroid and A Link to the Past, shuffled into one adventure.",
    "description": "[Community] Supports single player and online multiworld games for up to 16 players through samus.link.\n\nTwo legends. One adventure. Zebes and Hyrule have collided, and everything you need is scattered across both. The Master Sword may lie deep in Norfair. The Morph Ball may wait in a chest in the Dark World. Step through a door on one world, come out on the other, and hunt down Ganon and Mother Brain.\n\nPlay solo, or online with up to 15 friends in a samus.link multiworld: their fate is hidden in your world, and yours in theirs. Forge a seed with samus.link's options, or join one with a code. No computer needed: your handheld builds the game from your own two ROMs and launches you straight in.\n\nThe game rules the top screen. Below lies your war room: living maps that follow your every step and show what you can reach, a tutorial, an item tracker, hints, messages and finds as they happen, save states, rewind, fast forward, shaders, MSU-1 music packs and hotkeys you can change.\n\nBefore you set out: no games are included. Put your own Super Metroid (Japan, USA) and Zelda no Densetsu: Kamigami no Triforce (Japan, 1.0) in roms/snes on the card. Making, joining and sharing seeds needs Wi-Fi. Games, saves and settings stay in the card's smz3 folder if the app is removed. An unofficial fan project, not made by samus.link or Nintendo. Made by studleylemon for the RG DS (free software, MIT).",
@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.9.1/BananaSMZ3-2.9.1.zip",
-    "version": "2.9.1",
-    "sha256": "4cb76ac22af68fd137c6574670b93cb35cbdca0139a6166917b33f241ebe9012",
-    "size": 4675112,
-    "notes": "**New**\n- On the map, the item you tap has a white box. The gold box is only for where your route leads.\n\n**Fixed**\n- Routes that stop at something you can't pass yet no longer run past it and back, like in Dachora Room.\n- Deleting the same game twice in a row no longer closes the app."
+    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.9.2/BananaSMZ3-2.9.2.zip",
+    "version": "2.9.2",
+    "sha256": "8cee40ca651398675ed4dde3f3b18c816a20d59971b9c91995eb7ebaf49d49de",
+    "size": 4675247,
+    "notes": "**New**\n- With the map set to Reachable, the list of places shows how many items you can reach in each one."
    },
    "package": {
     "root": "bananasmz3",
