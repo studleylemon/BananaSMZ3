@@ -5870,6 +5870,23 @@ class Route(unittest.TestCase):
         self.assertEqual({way(440, 139), way(470, 100)}, {0x93FE})                      # on the ledge by the door
         self.assertEqual({way(px, 300, hijump=1) for px in (120, 300)}, {0x93FE})       # and who can get up there
 
+    def test_the_top_of_west_ocean_is_not_its_bottom(self):
+        """the nearest door can be one beneath the floor they stand on"""
+        a, r, room = screen()
+        m, x = r.map, route.ROOMS[0x93FE]
+        m.going, room.g["flags"] = (2,), (b"\xff" * 0xA8).hex()
+        room.items = {"have": {"morph": 1, "bombs": 1, "missile": 50, "super": 20, "pb": 20, "etank": 3}, "done": set()}
+        room.player = logic.now(logic.Seed(), room.items)
+        room.player.key = ()
+        def rooms(bx, by):          # (in blocks)
+            room.where = {"g": "s", "a": 0, "id": 0x93FE, "x": x["x"] + bx / 16 - .5, "y": x["y"] + by / 16 - .5}
+            m.trip()
+            return {p[0] for p, _ in m.paths[3]}
+        for at in ((124, 8), (123, 24), (101, 26), (88, 27), (88, 35), (73, 26), (56, 28), (41, 28), (27, 27), (14, 34), (8, 36), (5, 35)):
+            self.assertEqual(rooms(*at), {0x93FE}, at)
+        for at in ((5, 71), (60, 71), (120, 71), (40, 40), (90, 56)):
+            self.assertNotEqual(rooms(*at), {0x93FE}, at)
+
     def test_what_is_chosen_stays_in_the_status_line(self):
         a, r, room = screen()
         q = next(q for q in mapview.PLACES["s"] if len(q[4]) == 1)

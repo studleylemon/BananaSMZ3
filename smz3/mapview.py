@@ -762,8 +762,11 @@ class MapView:
         if not p or not state or self.room.resting:
             return self.way[1:]                     # (as it was: between two rooms, say)
         room, here = (p["id"], (round(p["x"]), round(p["y"]))) if p["g"] == "s" else (0, None)     # (its square)
-        falls = room in route.ROOMS and route.falls_short(room, p["x"] - route.ROOMS[room]["x"], p["y"] - route.ROOMS[room]["y"])
-        for_ = room, here, falls, state.key, flags, self.going
+        falls, point = False, None
+        if room in route.ROOMS:
+            at = p["x"] - route.ROOMS[room]["x"], p["y"] - route.ROOMS[room]["y"]
+            falls, point = route.falls_short(room, *at), route.above(room, *at)
+        for_ = room, here, falls, point, state.key, flags, self.going
         if for_ == self.way[0]:
             return self.way[1:]
         if self.paths[0] != (state.key, flags):
@@ -774,7 +777,7 @@ class MapView:
             if room not in route.ROOMS:
                 return self.way[1:]
             square = here[0] - route.ROOMS[room]["x"], here[1] - route.ROOMS[room]["y"]
-            starts = r.start(room, square, falls)
+            starts = r.start(room, square, falls, point)
         if start != (self.going, starts):           # (anew from each square: another way may be better from there)
             to = next((i for i in self.going if i not in self.done), self.going[0])
             start, way = (self.going, starts), r.plan(starts, route.home(to))

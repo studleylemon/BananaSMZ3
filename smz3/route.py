@@ -53,6 +53,11 @@ def falls_short(room, x, y):
     return not (x0 <= x <= x1 and y0 <= y <= y1)
 
 
+def above(room, x, y):
+    """the point that ways.ABOVE tells of for who is just there, in squares from the room's corner, or None"""
+    return next((p for p, x0, y0, x1, y1 in ways.ABOVE.get(room, ()) if x0 <= x <= x1 and y0 <= y <= y1), None)
+
+
 def squares(room, a, b):
     """from one square of a room to another, by the squares a body can pass between; where something is in between (an
     elevator's platform, blocks to break), through it, but never out of the room. Of ways as short, the one that goes across as high up as it can: up at once,
@@ -295,8 +300,9 @@ class Route:
             self.known[rules] = max(1, sum(map(_weight, self.missing(rules))))
         return self.known[rules]
 
-    def start(self, room, square, falls=False):
-        """for find(): the points nearest to a square of a room, and those one can walk to from there. falls: falls_short()"""
+    def start(self, room, square, falls=False, by=None):
+        """for find(): the points nearest to a square of a room, and those one can walk to from there. falls: falls_short(),
+        by: above()"""
         found = {}
         for (r, point), part in _parts.items():
             if r == room:
@@ -306,6 +312,8 @@ class Route:
         near = _parts[min(found, key=lambda k: (found[k], k[1]))] if found else None
         if falls and near == _parts[room, ways.SHORT[room][0]]:
             near = _parts[room, ways.SHORT[room][1]]
+        if by:
+            near = _parts[room, by]
         return {k: far for k, far in found.items() if _parts[k] == near}
 
 
