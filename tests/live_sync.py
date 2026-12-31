@@ -15,6 +15,7 @@ from smz3 import emu, game, logic, net, rom, store, sync  # noqa: E402
 
 guid, players = sys.argv[1], json.load(open(sys.argv[2]))
 passed = failed = 0
+LAST = 16                   # of the items there are for a player already, so many are given anew
 
 
 def check(what, ok):
@@ -48,6 +49,14 @@ class Side:
         self.emu = emu.Emulator([sys.executable, ROOT + "/tools/fake_retroarch.py", "--script", self.dir + "/script"])
         self.room.start()
         self.emu.start(self.path, self.dir, {"rewind": 1})
+
+    def attach(self, last=None):
+        """last: only so many of the items there are for them are still to come: each run leaves more"""
+        if last is not None:
+            had = max(0, len(self.room.owed) - last)
+            self.script.write("poke 1004600 %s\n" % " ".join("%02x %02x" % (had & 255, had >> 8) for _ in "rw"))
+            until(lambda: self.emu.find_memory() and self.mail()["wptr"] == had)
+        data = open(self.path, "rb").read()
         self.room.attach(self.emu, bytes(data[game.CHESTS:game.CHESTS + 504]), logic.read_seed(open(self.path, "rb")))
 
     def find(self, loc, item, world):
@@ -59,19 +68,21 @@ class Side:
 
 a, b = Side(0), Side(1)
 until(lambda: a.room.events and b.room.events)
-time.sleep(3)
+time.sleep(.5)
 if len(a.room.owed) < len(b.room.owed):     # (each run leaves more, and a game takes 384)
     a, b = b, a
     players.reverse()
+a.attach(LAST)
+b.attach(LAST)
 to = b.room.world
 check("seed and player recognised in the game's memory", until(lambda: a.room.linked and b.room.linked))
 check("events so far arrive", until(lambda: a.room.events and b.room.events))
-time.sleep(4)
+time.sleep(1)
 # four locations no earlier run has used: the server refuses repeats
 used = {e["location"] for e in b.room.events.values()}
 base = next(i for i in range(256, 3000) if not used & {(i + k - 256) * 8 + 0x8000 for k in range(4)})
 n = len(b.room.owed)
-check("the backlog is delivered", until(lambda: b.mail()["rptr"] == n, 25 + n / 4))     # (each run leaves more)
+check("the backlog is delivered", until(lambda: b.mail()["rptr"] == n))
 a.find(base, 0x12, to)
 check("an item found by A reaches B's game", until(lambda: b.mail()["rptr"] == n + 1))
 check("B's tracker shows it", until(lambda: b.room.items and b.room.items["have"]["lamp"]))

@@ -2769,7 +2769,7 @@ class RoomScreen(Screen):
         if m.view == "s":
             name, left = mapview.AREAS[m.area], m.left_of(m.area)
         else:
-            name, left = "World map", m.left()
+            name, left = "Hyrule", m.left()             # (all of it: the dungeons and both worlds)
             if m.inside is not None:
                 x, left = 216, m.left_in(m.inside)
                 name = names.title(m.inside)

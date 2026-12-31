@@ -50,7 +50,7 @@ class _World:
     """a player as far as one can tell"""
     def __init__(self, seed, own, got):
         """own: location -> the item's name, for what lies there for themselves; got: what others sent them"""
-        self.seed, self.own, self.got = seed, own, got
+        self.seed, self.own, self.got, self.known = seed, own, got, {}
         self.can, self.have = self.reach()          # with all of their own that they can get to
         self.sure = self.can                        # and with what they have without a doubt
         self.has = set()                            # their own that is
@@ -58,7 +58,7 @@ class _World:
     def prove(self, sent, ids):
         """which of these of their own they must have: they were where one only gets with it"""
         sent = {i for i in sent if i in self.can}
-        self.has = {i for i in ids if sent - self.reach(lambda n: n != i)[0]} if sent else set()
+        self.has = {i for i in ids if sent - self.reach(lambda n: n != i, sent)[0]} if sent else set()
         self.sure = self.reach(self.has.__contains__)[0]
 
     def suppose(self, sent, when, mine):
@@ -80,14 +80,18 @@ class _World:
         self.has |= {i for i in self.own if when[i] is not None and when[i] < far}
         self.sure = self.reach(self.has.__contains__)[0]
 
-    def reach(self, takes=lambda i: True):
-        """takes: whether they take what lies there for them -> (locations, inventory)"""
+    def reach(self, takes=lambda i: True, enough=None):
+        """takes: whether they take what lies there for them; enough: no need to look on once they get to all of these
+        -> (locations, inventory)"""
         have, seen = collections.Counter(self.got), set()
         while True:
-            can = logic.State(self.seed, held(have)).all()
+            key = frozenset(have.items())           # (many a time it is the same they have)
+            if key not in self.known:
+                self.known[key] = logic.State(self.seed, held(have)).all()
+            can = self.known[key]
             new = [i for i in can - seen if i in self.own and takes(i)]
             seen |= can
-            if not new:
+            if not new or enough and enough <= can:
                 return can, held(have)
             have.update(self.own[i] for i in new)
 

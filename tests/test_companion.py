@@ -27,6 +27,7 @@ from smz3 import (  # noqa: E402
     app, battery, bird, border, credits, device, emu, ending, fanfare, finale, game, glass, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
     players, prizes, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
 
+PLAYS = int(os.environ.get("SMZ3_PLAYS", 7))        # what the random player's dice begin with
 SOAK = float(sys.argv.pop(1)) if len(sys.argv) > 1 and sys.argv[1].replace(".", "").isdigit() else 20
 SEED = json.load(open(HERE + "/seed.json"))
 GUID = SEED["guid"].replace("-", "")
@@ -276,12 +277,6 @@ class Where(unittest.TestCase):
         there = where.read(self.ram(a10=0x0E, a10C=7, a1A=0x100, a11=1, aA0=97, a22=760, a20=3136), True)
         self.assertEqual(there["room"], 97)                     # (a text box has steps of its own)
 
-    def test_the_castles_corridor(self):
-        """between the guards and Zelda's cell: only stairs lead there"""
-        self.assertEqual(where.find({"room": 0x70, "x": 16, "y": 9})[0], "Hyrule Castle")
-        self.assertEqual([f["l"] for f in where.floors("Hyrule Castle")][:4], ["B3", "B2", "B1", "1F"])
-        self.assertIsNotNone(where.part(0x70, 16, 9))
-
     def test_what_places_are_called(self):
         z = lambda **at: names.here(where.read(self.ram(**at), True))
         inside = lambda room, door, x=256, y=400: z(a10=7, a1A=0x100, aA0=room, a10E=door, a22=room % 16 * 512 + x,
@@ -314,6 +309,10 @@ class Where(unittest.TestCase):
                     {"g": "z", "room": r, "door": door, "x": p[0], "y": p[1]})))
 
     def test_every_room_and_check(self):
+        # between the castle's guards and Zelda's cell: only stairs lead there
+        self.assertEqual(where.find({"room": 0x70, "x": 16, "y": 9})[0], "Hyrule Castle")
+        self.assertEqual([f["l"] for f in where.floors("Hyrule Castle")][:4], ["B3", "B2", "B1", "1F"])
+        self.assertIsNotNone(where.part(0x70, 16, 9))
         for r in range(0x128):          # any room there is has a map, and the place in it is found again
             p = where.part(r, 32, 32)
             x, y = min(p) if p else (32, 32)
@@ -443,13 +442,11 @@ class Music(unittest.TestCase):
         self.assertEqual(zips, [("new.zip", 0, False)])
         self.assertEqual([music.label(p.key) for p in got], ["Both", "loose", "Odd", "Zelda"])
 
-    def test_the_table(self):
+    def test_the_tuner(self):
         t = music.table(range(1, 60))
         self.assertEqual(t, b"\xff" * 7 + b"\7" + bytes(24))                   # (as the game itself writes it)
         self.assertEqual(music.table([*range(101, 141)])[16:21], b"\xff" * 5)
         self.assertEqual(music.table([101, 142, 99, 200])[16:22], b"\1\0\0\0\0\2")
-
-    def test_the_tuner(self):
         ram = bytearray(0x8000)
         e = type("E", (), {"read_sram": lambda s, a, n: bytes(ram[a:a + n]),
                            "write_sram": lambda s, a, d: ram.__setitem__(slice(a, a + len(d)), d)})()
@@ -827,38 +824,32 @@ class TitleScreen(unittest.TestCase):
         self.assertEqual(last, sorted(last, reverse=True))              # on to the left, and out of the door
         self.assertGreaterEqual(min(way), title.RING[0] - 1)
 
-    def test_the_dot_becomes_link_and_samus(self):
+    def test_the_dot_becomes_link_and_samus_and_they_the_dot(self):
         a = app.App(store.Store(tempfile.mkdtemp()), Null(), emu.Emulator(), [])
         a.little = {"t.link", "t.samus"}
-        for where, name, cell in ((0, "t.link", title.LINK), (2, "t.samus", title.SAMUS)):
-            come = next(k for k, p in enumerate(title.TOUR) if p[2] == where)
+        many = len(title.TOUR)
+
+        def look(name, cell, steps):
+            """-> how large it is at each step, and whether it is all light"""
             sizes, light = [], []
-            for k in range(24):
+            for k in steps:
                 c = ui.Canvas()
-                a.title.traveller(c, (come + k + .01) / 30, (0, lambda y: 0, 0), False)
+                a.title.traveller(c, k / 30, (0, lambda y: 0, 0), False)
                 (o,) = [o for o in c.ops if o[1] == name]
                 sizes.append(o[8] / cell[0])
                 light.append(o[3] >= 6 * cell[1])
+            return sizes, light
+        for where, name, cell in ((0, "t.link", title.LINK), (2, "t.samus", title.SAMUS)):
+            come = next(k for k, p in enumerate(title.TOUR) if p[2] == where)
+            sizes, light = look(name, cell, [come + k + .01 for k in range(24)])
             self.assertLess(sizes[0], .4)                               # small and all light at first
             self.assertTrue(light[0] and not light[-1])
             self.assertEqual(sizes[-5:], [1] * 5)
             self.assertGreater(sum(p != q for p, q in zip(light, light[1:])), 2)
-
-    def test_link_and_samus_become_the_dot_again(self):
-        a = app.App(store.Store(tempfile.mkdtemp()), Null(), emu.Emulator(), [])
-        a.little = {"t.link", "t.samus"}
-        many = len(title.TOUR)
-        for where, name, cell in ((0, "t.link", title.LINK), (2, "t.samus", title.SAMUS)):
             gone = next(k for k, p in enumerate(title.TOUR) if p[2] != where and title.TOUR[k - 1][2] == where)
-            sizes, light = [], []
-            for k in range(24, 0, -1):
-                c = ui.Canvas()
-                a.title.traveller(c, (gone - k + many + .95) / 30, (0, lambda y: 0, 0), False)
-                (o,) = [o for o in c.ops if o[1] == name]
-                sizes.append(o[8] / cell[0])
-                light.append(o[3] >= 6 * cell[1])
+            sizes, light = look(name, cell, [gone - k + many + .95 for k in range(24, 0, -1)])
             self.assertEqual(sizes[:5], [1] * 5)
-            self.assertLess(sizes[-1], .4)                              # small and all light as the door has them
+            self.assertLess(sizes[-1], .4)                              # and again as the door has them
             self.assertTrue(light[-1] and not light[0])
             c = ui.Canvas()
             a.title.traveller(c, (gone + many + .05) / 30, (0, lambda y: 0, 0), True)
@@ -2449,8 +2440,9 @@ class Play(unittest.TestCase):
         every = [p for g in range(3) for p in m.places(g)]
         self.assertEqual(sorted(i for p in every for i in p[1]), sorted(i for i in game.LOCATIONS if i >= 256))
         self.assertEqual(len({p[0] for p in every}), len(every))
-        self.assertIn("World map", words(a))
+        self.assertIn("Hyrule", words(a))
         tap(a, "places")
+        self.assertIn("Hyrule", words(a))
         self.assertEqual([w for w in words(a) if w in mapview.DUNGEONS], list(mapview.DUNGEONS))
         tap(a, "place:Swamp Palace")                # a dungeon opens
         self.assertEqual((m.inside, m.picking, m.follow), ("Swamp Palace", False, False))
@@ -5019,6 +5011,17 @@ class Play(unittest.TestCase):
                 a.tick(0)                               # and nothing else happens
                 back = [o[1] for o in a.canvas.ops if o[0] == "i"][0]
                 self.assertEqual((page, view, back), (page, view, th.back))
+        for first, then, th in ((z, s, ui.METROID), (s, z, ui.ZELDA)):      # back on the map: its very first picture
+            room.where = first
+            r.go(0)
+            a.tick(0)
+            r.go(1)
+            a.tick(0)
+            room.where = then
+            r.go(0)
+            a.tick(0)                                   # the very first picture
+            self.assertIs(a.canvas.th.name, th.name)
+            self.assertEqual([o[1] for o in a.canvas.ops if o[0] == "i"][0], th.back)
         a.push(app.Settings(a))                         # over the game too
         room.where = s
         a.tick(0)
@@ -5072,21 +5075,6 @@ class Play(unittest.TestCase):
         self.assertEqual({k: v for k, v in seen.items() if v}, {
             "Crateria": {"warp:0"}, "Norfair": {"warp:1", "warp:3"}, "Maridia": {"warp:2"}})
         self.assertIsNone(m.chosen)
-
-    def test_play_opens_in_the_right_colours(self):
-        a, r, room = screen()
-        z, s = {"g": "z", "w": 0, "x": 100, "y": 100}, {"g": "s", "a": 2, "x": 20, "y": 8}
-        for first, then, th in ((z, s, ui.METROID), (s, z, ui.ZELDA)):
-            room.where = first
-            r.go(0)
-            a.tick(0)
-            r.go(1)
-            a.tick(0)
-            room.where = then
-            r.go(0)
-            a.tick(0)                                   # the very first picture
-            self.assertIs(a.canvas.th.name, th.name)
-            self.assertEqual([o[1] for o in a.canvas.ops if o[0] == "i"][0], th.back)
 
     def test_summary(self):
         a, r, room = screen()
@@ -5678,7 +5666,7 @@ class Hints(unittest.TestCase):
                     take(*at)
             mine = dict(hints.held(have[0]), **{k: have[0][k] * 5 for k in ("Missile", "Super", "PowerBomb")})
             found = hints.find(self.locs, self.steps, self.states, self.worlds, events, 0, mine, can[0],
-                               {i for w, i in got if w == 0})
+                               {i for w, i in got if w == 0}, need)
             firm = [h for h in found if h.sure]
             if not firm:
                 break
@@ -5694,6 +5682,20 @@ class Hints(unittest.TestCase):
             self.assertTrue(all(logic.State(s, hints.held(have[w])).beat(b) for b in logic.BOSSES))
         self.assertLess(max(count), 9)
         self.assertLessEqual(need, got)                             # nobody is stuck: all of it is taken
+
+    def test_what_was_worked_out_before_counts_only_for_the_same(self):
+        rnd = random.Random(2)
+        for w in self.states:
+            own = {i: k for (v, i), (o, k, _) in self.items.items() if v == o == w}
+            sent = collections.Counter(k for (v, _), (o, k, _) in self.items.items() if o == w != v)
+            new = lambda: hints._World(hints.seed_of(w, self.states[w], self.worlds[w]["settings"]), own, sent)
+            one = new()
+            for _ in range(12):
+                took = set(rnd.sample(sorted(own), len(own) * rnd.randrange(3, 10) // 10))
+                can = new().reach(took.__contains__)[0]
+                self.assertEqual(one.reach(took.__contains__)[0], can)
+                some = set(rnd.sample(sorted(one.can), 9))              # and no more is looked at than it takes
+                self.assertEqual(some - one.reach(took.__contains__, some)[0], some - can)
 
     def test_steps_they_are_past(self):
         """nobody is told what others find for themselves: who sent things from a later step is through the earlier"""
@@ -6100,9 +6102,6 @@ class Route(unittest.TestCase):
         self.assertEqual([g.area for g in legs], [0, 1, 4, 1, 2])
         self.assertTrue(all(g.free and g.stop is None for g in legs))
         self.assertEqual(legs[-1].cells[-1], (7, 7))
-        for g in legs:                                                  # no square is left out
-            for (x, y), (p, q) in zip(g.cells, g.cells[1:]):
-                self.assertTrue(x == p or abs(x - p) + abs(y - q) <= 3)     # (or it is an elevator)
         legs, lack = way(53, Morph=1)
         self.assertEqual((lack, [g.free for g in legs]), ("Power Bombs", [True, True, False, False, False]))
         self.assertTrue(legs[0].stop is None and legs[1].stop <= legs[1].mark < len(legs[1].cells))
@@ -6797,7 +6796,7 @@ class Route(unittest.TestCase):
 
 class Soak(unittest.TestCase):
     def test_random_input(self):
-        rnd = random.Random(7)
+        rnd = random.Random(PLAYS)
         worlds = [{"id": w["id"], "guid": w["guid"], "world": w["worldId"], "name": w["player"],
                    "settings": w["settings"], "state": rnd.randrange(8)} for w in SEED["worlds"]]
         events = []

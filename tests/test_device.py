@@ -253,7 +253,7 @@ keys, F, L2, LEFT, R1 = hotkeys.Hotkeys(hotkeys.DEFAULTS), 316, 312, 546, 311
 
 def do(code, value):
     pad.event(code, value)
-    return [x for e in b.poll(0.02) for x in keys.feed(*e[1:])]
+    return [x for e in b.poll(0) for x in keys.feed(*e[1:])]        # (what was pressed is in the pipe already)
 
 
 assert do(F, 1) == [] and not pad.grabbed and do(F, 0) == []    # no game: the pad stays everyone's
@@ -345,7 +345,14 @@ none.want(2)
 until(lambda: none.dead)
 assert none.hold()
 assert "ran out" not in open(tmp + "/log").read()
-pic = lambda p: b"".join(bytes(p.buffers[p.front]["map"])[y * p.buffers[p.front]["pitch"]:][:p.w * 4] for y in range(p.h))
+
+
+def pic(p):
+    """what a panel shows, row by row"""
+    raw, pitch = bytes(p.buffers[p.front]["map"]), p.buffers[p.front]["pitch"]
+    return b"".join(raw[y * pitch:y * pitch + p.w * 4] for y in range(p.h))
+
+
 # a row slides out of one picture into another, whose map lies lower; it ends with just the new one
 rows = lambda shift, tray: [("r", 0, 0, 640, 480, "#101010", 0)] + [
     ("r", 0, 92 + i * 6 - shift, 640, 6, "#%02X40%02X" % (i * 4, 255 - i * 4), 0) for i in range(62) if 92 <= 92 + i * 6 - shift < 428] + (
@@ -415,7 +422,8 @@ for away in (False, True):
         assert len(steps[n]) >= 4, len(steps[n])
         cell = lambda s, x, y: s[(y * p.w + x) * 4:][:4]
         blue, red = cell(new, p.w // 2, p.h // 2), b"\0\0\xff\xff"
-        share = [sum(cell(s, x, y) == blue for y in range(1, p.h, 7) for x in range(1, p.w, 7)) for s in steps[n]]
+        dots = lambda s: memoryview(s).cast("I")
+        share = [sum(dots(s)[y * p.w + 1:(y + 1) * p.w:7].tolist().count(dots(blue)[0]) for y in range(1, p.h, 7)) for s in steps[n]]
         assert blue != red and share == sorted(share) and share[0] < share[-1] / 9, share[:9]
         middle = steps[n][len(steps[n]) // 2]
         assert (cell(middle, p.w // 2, p.h // 2) == red) == away and (cell(middle, 1, 1) == red) != away
