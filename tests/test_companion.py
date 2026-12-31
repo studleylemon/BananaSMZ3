@@ -6449,6 +6449,18 @@ class Eggs(unittest.TestCase):
             self.assertEqual({p[1:3] for p in pics[2:]}, {(x - 1, y - 1) for x, y, *_ in stars})
         self.assertEqual(len(have), 3 + 1 + len(folk.SPARKS))
 
+    def test_fairies_that_pass_each_other_are_no_new_pictures(self):
+        have, dice = {}, random.Random(5)
+        f = folk.Folk("none", lambda name, pic: have.update({name: pic}))
+        f.tiles.tile = lambda t, sheets: [[1] * 8 for _ in range(8)]
+        for n in range(200):
+            f.seen(folk.split(self.someone(*((folk.FAIRY, dice.randrange(90, 120), dice.randrange(90, 120),
+                                              [(0, 0, dice.choice((0xEA, 0xEC))), (0, 9, 0x6C)]) for _ in range(4)))),
+                   bytes(4), bytes(256), 5, 1 + n / 15)
+            self.assertEqual(sum(len(q[1]) for q in f.rows.values()), 8)        # (all of them show)
+        self.assertEqual(len([p for p in f.kept if len(p[0]) == 1 and p[0][0][2] in (0xEA, 0xEC)]), 2)
+        self.assertFalse([p for p in f.kept if {0xEA, 0xEC} & {s[2] for s in p[0]} and len(p[0]) > 1])
+
     def test_who_is_there_is_read_at_the_same_go(self):
         e, asked = self.game(), []
         e.data[0x10], e.loads, e.held = 7, 0, set()

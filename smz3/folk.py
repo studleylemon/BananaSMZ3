@@ -15,7 +15,8 @@ from .ui import H, W
 # keepers of shops and games, the witch, the bat, the fairies and their pond, the priest, Zelda, the old man, the good bee...
 KINDS = frozenset((0x0B, 0x16, 0x1A, 0x1F, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x34, 0x35, 0x36, 0x39, 0x3A,
                    0x3C, 0x3D, 0x65, 0x72, 0x73, 0x75, 0x76, 0x78, 0xAB, 0xAD, 0xB2, 0xB5, 0xB6, 0xB7, 0xB9, 0xBB, 0xBC, 0xC8, 0xE3, 0xE9))
-FAIRY, QUEEN, POND = 0xE3, 0xC8, 0x72
+FAIRY, QUEEN, POND, HEN = 0xE3, 0xC8, 0x72, 0x0B
+SINGLE = FAIRY, HEN                 # one tile is all of her: as two pass each other, both may be taken for the one's
 WIDE = QUEEN, POND                  # (they are larger)
 # in the work RAM: what shows, in two parts; where all that moves is; how high, and which kind and state; the colours; the
 # tiles' sheets; how far the picture is along; where in the first of these Link's own begin
@@ -146,8 +147,11 @@ class Folk:
                 was = None
             if shown:                       # (how high she flies over it is no other picture)
                 low = [s for s in shown if s[2] in SHADOWS]
-                stars = [s for s in shown if s[2] in SPARKS] if kind == QUEEN else []
-                each = [low, [s for s in shown if s not in low and s not in stars]] + [[s] for s in reversed(stars)]
+                if kind in SINGLE:
+                    each = [[s] for s in low + [s for s in shown if s not in low]]
+                else:
+                    stars = [s for s in shown if s[2] in SPARKS] if kind == QUEEN else []
+                    each = [low, [s for s in shown if s not in low and s not in stars]] + [[s] for s in reversed(stars)]
                 pics = tuple(filter(None, (self._picture(those, sheets, colors) for those in each if those)))
             else:
                 pics = was and not near and was[1]
