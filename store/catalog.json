@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.3.0/SMZ3-DS-3.3.0.zip",
-    "version": "3.3.0",
-    "sha256": "ae970ea38bda17f5e21c59de8dceeaa04513837f104a25de217d91e030287364",
-    "size": 4777629,
-    "notes": "**New**\n- Each new sword and the Silver Arrows get their own full-screen scene, whether you find them or another player sends them\n- A full-screen scene when the hand from the ceiling grabs you\n- Doors, bombable walls and floors on Zelda's room maps are open or shut as they are in the game\n- Opened chests are shown open on the room maps\n- The people of Hyrule are on the room maps, and they move\n- Fairy magic on the touch screen when fairies heal you\n- The Mirror's return portal is on the map\n- When you choose where to start in Zelda, the map shows that place\n- Another surprise is hidden in Hyrule\n\n**Changed**\n- Warps you can't reach yet are gray, and so is the Flute's bird when it can't come\n- Items can be tapped for either game, whichever one you are in\n- Lanmolas' three worms are on the map during the fight"
+    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.3.1/SMZ3-DS-3.3.1.zip",
+    "version": "3.3.1",
+    "sha256": "108a7797baf86b303cf71e2c12cd3d33d3dc440c4811e0cabb6a7e23d610f5e5",
+    "size": 4779384,
+    "notes": "- **Fixed**: the map is smooth again in caves and rooms with fairies or other characters\n- **Fixed**: fairies and other characters stay in their place when the map is zoomed in\n- **Changed**: the sword scenes show the sprite you play as\n- **Changed**: the hand that takes you back to the entrance stays within the map, and shows your sprite too"
    },
    "package": {
     "root": "smz3ds",
