@@ -120,6 +120,7 @@ You can use one pack for both games, or a different one for each. It needs a see
   <img src="docs/images/dungeon.gif" width="24%" alt="Finding the way in a dungeon">
   <img src="docs/images/route.gif" width="24%" alt="A route on Super Metroid's map, and Samus's items">
   <img src="docs/images/dark.gif" width="24%" alt="From the Light World to the Dark World">
+  <img src="docs/images/lanmo.gif" width="24%" alt="A boss fight on both screens">
 </p>
 
 **Help along the way**
@@ -149,6 +150,10 @@ You can use one pack for both games, or a different one for each. It needs a see
   <img src="docs/images/bird.gif" width="24%" alt="The flute's bird">
   <img src="docs/images/boss.gif" width="24%" alt="A boss wakes up">
   <img src="docs/images/glass.gif" width="24%" alt="The glass tunnel breaks">
+  <img src="docs/images/sword.gif" width="24%" alt="Finding the Master Sword">
+  <img src="docs/images/fairy.gif" width="24%" alt="Healed by a fairy">
+  <img src="docs/images/hand.gif" width="24%" alt="The hand from the ceiling">
+  <img src="docs/images/catfish.gif" width="24%" alt="A surprise by the pond">
 </p>
 
 The [full guide](docs/GUIDE.md) explains each of these.
