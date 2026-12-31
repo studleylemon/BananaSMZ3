@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.7.1/BananaSMZ3-2.7.1.zip",
-    "version": "2.7.1",
-    "sha256": "4e0fa43a6cc2c8c5fef028b199119eb66dac56aa5d40aec33093d3f546079067",
-    "size": 4670816,
-    "notes": "**Fixed**\n- Zoomed maps line up exactly with the room outline, the route and the item marks\n- Power Bombs are only offered if you don't have Bombs"
+    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.8.0/BananaSMZ3-2.8.0.zip",
+    "version": "2.8.0",
+    "sha256": "14cd7a1bc72a6f9212356de688e6818d840a9d7aabeb863925a83f00d998ae3e",
+    "size": 4672791,
+    "notes": "**New**\n- In the Bowling Alley, the walking Chozo statue takes your place on the map while it carries you\n- The route line follows the slopes in Terminator Room and Crocomire Speedway\n- A new message when you get Power Bombs from the Items screen"
    },
    "package": {
     "root": "bananasmz3",

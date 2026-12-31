@@ -1,5 +1,6 @@
-# 2.7.1
+# 2.8.0
 
-**Fixed**
-- Zoomed maps line up exactly with the room outline, the route and the item marks
-- Power Bombs are only offered if you don't have Bombs
+**New**
+- In the Bowling Alley, the walking Chozo statue takes your place on the map while it carries you
+- The route line follows the slopes in Terminator Room and Crocomire Speedway
+- A new message when you get Power Bombs from the Items screen
