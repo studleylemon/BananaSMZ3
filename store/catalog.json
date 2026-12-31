@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.6.0/BananaSMZ3-2.6.0.zip",
-    "version": "2.6.0",
-    "sha256": "93eae47f14bc634fa7fe206cd7f87b6577e0b9e38218a1bb69027961e8b943c3",
-    "size": 4650869,
-    "notes": "**New**\n- Tap a room on Super Metroid's map to see its name. The room is outlined for a moment.\n\n**Fixed**\n- The route to the Gravity Suit no longer leads through the top of the Bowling Alley, which is a dead end."
+    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.7.0/BananaSMZ3-2.7.0.zip",
+    "version": "2.7.0",
+    "sha256": "f8a2e911c5db68f518772f278cf397ddff3394914fc2ac4522c842fd78f8a518",
+    "size": 4670452,
+    "notes": "**New**\n- Out of Power Bombs in Super Metroid? Get 5 more on the Items page (not in race seeds)\n- Your save slot stays selected the next time you start the game\n\n**Fixed**\n- Route lines start at Samus and follow the real path through each room\n- A tapped room is outlined in green, so it stands out from the route"
    },
    "package": {
     "root": "bananasmz3",

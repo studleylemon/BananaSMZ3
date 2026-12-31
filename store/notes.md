@@ -1,7 +1,9 @@
-# 2.6.0
+# 2.7.0
 
 **New**
-- Tap a room on Super Metroid's map to see its name. The room is outlined for a moment.
+- Out of Power Bombs in Super Metroid? Get 5 more on the Items page (not in race seeds)
+- Your save slot stays selected the next time you start the game
 
 **Fixed**
-- The route to the Gravity Suit no longer leads through the top of the Bowling Alley, which is a dead end.
+- Route lines start at Samus and follow the real path through each room
+- A tapped room is outlined in green, so it stands out from the route
