@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.5.3/BananaSMZ3-2.5.3.zip",
-    "version": "2.5.3",
-    "sha256": "f05041d71c452ea80de7388440fb654518a7a59e0fd78ac098f041a4a43d2bb6",
-    "size": 4649852,
-    "notes": "**Fixed**\n- Better routes in Super Metroid. The route now knows which part of a room you are in, even when the nearest door is behind a wall or a floor. This fixes detours in West Ocean, Main Street, Big Pink, Aqueduct, Red Tower and many other rooms.\n- Routes no longer lead up through blocks that only crumble downward, and ask for Power Bombs where you need them."
+    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.6.0/BananaSMZ3-2.6.0.zip",
+    "version": "2.6.0",
+    "sha256": "93eae47f14bc634fa7fe206cd7f87b6577e0b9e38218a1bb69027961e8b943c3",
+    "size": 4650869,
+    "notes": "**New**\n- Tap a room on Super Metroid's map to see its name. The room is outlined for a moment.\n\n**Fixed**\n- The route to the Gravity Suit no longer leads through the top of the Bowling Alley, which is a dead end."
    },
    "package": {
     "root": "bananasmz3",

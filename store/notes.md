@@ -1,5 +1,7 @@
-# 2.5.3
+# 2.6.0
+
+**New**
+- Tap a room on Super Metroid's map to see its name. The room is outlined for a moment.
 
 **Fixed**
-- Better routes in Super Metroid. The route now knows which part of a room you are in, even when the nearest door is behind a wall or a floor. This fixes detours in West Ocean, Main Street, Big Pink, Aqueduct, Red Tower and many other rooms.
-- Routes no longer lead up through blocks that only crumble downward, and ask for Power Bombs where you need them.
+- The route to the Gravity Suit no longer leads through the top of the Bowling Alley, which is a dead end.
