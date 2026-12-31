@@ -116,6 +116,7 @@ class Room:
         self.alarm = None                   # when last a boss kept them waiting
         self.foe = None                     # the great one they are up against: [name, what it does, since when, last seen]
         self.people = None                  # folk.Folk, once the game's file is read
+        self.glance = None                  # all that was read at the last look, if it was more than where they are
         self.meets = False                  # somebody is in the room
         self.hearts, self.healed = None, None       # as where.ask() tells it; the fairy that healed them, and when
         self.gates = None                   # the doors of the room they are in: (which, those open, whether its floor is bombed)
@@ -641,7 +642,8 @@ class Room:
                 continue
             try:
                 start = time.monotonic()
-                p = where.ask(emu, game.GAME_FLAG, lambda *now: self._cross(emu, *now))
+                self.glance = None
+                p = where.ask(emu, game.GAME_FLAG, lambda *now: self._cross(emu, *now), self.besides())
                 end = time.monotonic()
                 self.asking += (end - start - self.asking) / 16
             except Exception as e:      # (no answer now)
@@ -687,6 +689,12 @@ class Room:
             if self.watched:
                 self.moved()
 
+    def besides(self):
+        """what is read along with where they are: who is about, and whether the floor there is bombed"""
+        folk, gates = self.people, self.gates
+        out = where.folk.PARTS if folk and not folk.bad and self.meets and self.watched else ()
+        return out + ((where.CRACKED[gates[0]],) if gates and gates[0] in where.CRACKED else ())
+
     def _meet(self, emu, p):
         """looks at who else is in the room, while its map shows"""
         folk = self.people
@@ -698,7 +706,7 @@ class Room:
             return
         try:
             there = bool(folk.rows)
-            folk.look(emu, p["room"])
+            folk.look(emu, p["room"], self.glance)
             if bool(folk.rows) != there:
                 self.changed()
         except (OSError, ValueError, IndexError) as e:
@@ -739,6 +747,9 @@ class Room:
             if more != self.gates:
                 self.gates = more
                 self.changed()
+            return
+        if side == "x":
+            self.glance = more
             return
         if side == "w":
             self.grabbed = more and (self.grabbed or time.monotonic()) or None

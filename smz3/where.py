@@ -48,7 +48,7 @@ MORE = (0x7EF3CA, 1), (0x7E0E18, 1), (0x7E078D, 2), bosses.ENEMY, bosses.BEATEN,
 PLAYED = b"\0\0", b"\xff\xff", b"\xff\0"
 
 
-def ask(emu, flag, tell=None):
+def ask(emu, flag, tell=None, more=()):
     """read() with one question to the emulator; flag: where the save RAM says which game it is.
     tell: hears it too, before anybody is in sight there, and which of Zelda's worlds is about: tell("z", 1, whether
     they are in the Dark World, or None); tell("s", None, the room they leave by its elevator, or the door they
@@ -59,9 +59,10 @@ def ask(emu, flag, tell=None):
     it was called now); tell("g", None, glass.look()); and
     tell("i", None, how they leave a place: (the seconds since the circle around Link began to close, None), or (0, the
     room they are on the way to from another one), or None); tell("e", None, bosses.foe()); tell("l", None, bosses.snakes()); tell("q", None, how far the
-    ground shakes: (to the side, down)); tell("u", None, under())"""
+    ground shakes: (to the side, down)); tell("u", None, under()). more: what else to read at the same go, for tell("x", None, what
+    was read): each question of its own takes the game's next frame"""
     parts = list(emu.sram_parts(flag, 2))
-    got = emu.read_all(parts + list(ASKS + MORE))
+    got = emu.read_all(parts + list(ASKS + MORE) + list(more))
     game = b"".join(got[p] for p in parts)
     if tell and game in PLAYED:
         b, dark, lift = got[ASKS[0]], got[MORE[0]][0], got[MORE[1]][0]
@@ -95,7 +96,9 @@ def ask(emu, flag, tell=None):
         elif b[0] == 7 and not b[1] and b[0x0B]:            # (else a door may be about to open, or they about to leave)
             room = b[0x90] | b[0x91] << 8
             at = CRACKED.get(room)
-            tell("d", None, (room, struct.unpack("<H", got[GATES])[0], bool(at) and emu.read(*at) != b"\x62"))
+            tell("d", None, (room, struct.unpack("<H", got[GATES])[0], bool(at) and (got.get(at) or emu.read(*at)) != b"\x62"))
+        if more:
+            tell("x", None, got)
         things = got[bosses.SPRITES]
         tell("w", None, not game[0] and b[0] == 7 and bool(got[hands.FROZEN][0]) and
              any(things[0xA0 + i] == HAND and things[0x50 + i] and things[i] for i in range(16)))

@@ -1,5 +1,6 @@
 """SMZ3-DS: what is on screen, what a touch or a button does, and starting the game."""
 import hashlib
+import collections
 import json
 import math
 import os
@@ -59,6 +60,7 @@ class App:
     def __init__(self, store, backend, emulator, folders, opens=False):
         self.store, self.backend, self.emu, self.folders = store, backend, emulator, folders
         self.jobs = queue.Queue()
+        self.soft = collections.deque()             # those after which the page can stay as it is: see quietly()
         self.dirty = True
         self.scroll = {}
         self.focus = self.pressed = self.touch = None
@@ -240,6 +242,10 @@ class App:
     def post(self, fn):
         self.jobs.put(fn)
         self.backend.wake()
+
+    def quietly(self, fn):
+        """as post(), for what only moves on top of the page: that isn't drawn anew for it"""
+        self.soft.append(fn)
 
     def work(self, fn, done=None, fail=None):
         """fn() on a thread; done(answer) or fail(text) back here"""
@@ -799,6 +805,8 @@ class App:
             except queue.Empty:
                 break
             self.dirty = True
+        while self.soft:
+            self.soft.popleft()()
         self.screen.idle()
         if self.stirred:                    # the player moved
             self.stirred = False
@@ -1683,8 +1691,8 @@ class App:
             self.store.save_soon()
             room.attach(self.emu, table, rules)
             self.players = False
-            room.people = folk.Folk(path, lambda name, pic: self.post(lambda: self.backend.image(name, *pic, bottom=True) if pic else
-                                                                      self.backend.drop(name)))
+            room.people = folk.Folk(path, lambda name, pic: self.quietly(
+                lambda: self.backend.image(name, *pic, bottom=True, loose=True) if pic else self.backend.drop(name)))
             self.magic = []
             self.work(lambda: self.read_players(room, path), self.have_players, lambda text: None)     # (else a dot will do)
             shader = self.settings["shader"] if self.shader_on else ""

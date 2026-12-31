@@ -28,6 +28,7 @@ ALWAYS = (0x73, 8), (0x7D, 8), (0x79, 0), (0x7A, 0)         # the first four she
 OUTDOORS = 0x74                     # what is in the second place there, the only one asked for by sheets None
 LATER = 0x73, (0x52, 0x53, 0x5A, 0x5B)     # and of the others, by their numbers in SHEETS: in the last place these have the other half
 PLAIN = range(0x73, 0x7F)           # those that aren't packed
+SHADOWS = 0x6C, 0x38                # the tiles of what lies on the ground beneath one who flies: a picture of its own
 KEEPS = 60                          # pictures
 
 TURNS, TURN = (3, 2, 0, 1), 4 / 60  # how the portal's picture is turned, one after the other, and for how long
@@ -127,9 +128,11 @@ class Folk:
         self.kept, self.n = collections.OrderedDict(), 0        # what shows, its sheets and colours -> its name and box
         self.room, self.rows, self.bad = None, {}, False
 
-    def look(self, emu, room):
-        """at those in this room of the game -> self.rows: {number: (its picture's name and box, x and y, those before, when)}"""
-        got = emu.read_all(list(PARTS))
+    def look(self, emu, room, got=None):
+        """at those in this room of the game -> self.rows: {number: (its kind, its pictures' names and boxes, x and y, those
+        before, when)}. got: what was read already"""
+        if not got or any(p not in got for p in PARTS):
+            got = emu.read_all(list(PARTS))
         if struct.unpack("<H", got[ROOM])[0] & 0x1FF != room:
             return
         self.seen(split(got), got[SHEETS], got[COLORS], room, time.monotonic())
@@ -140,17 +143,25 @@ class Folk:
             was = old.get(i)
             if was and was[0] != kind:
                 was = None
-            pic = self._picture(shown, sheets, colors) if shown else was and not near and was[1]
-            if pic:                         # (who is off the screen shows as he was last seen)
-                rows[i] = kind, pic, (x, y), was[2] if was and math.dist(was[2], (x, y)) < 24 else (x, y), now
+            if shown:                       # (how high she flies over it is no other picture)
+                low = [s for s in shown if s[2] in SHADOWS]
+                pics = tuple(filter(None, (self._picture(those, sheets, colors) for those in (low, [s for s in shown if s not in low]) if those)))
+            else:
+                pics = was and not near and was[1]
+            if pics:                        # (who is off the screen shows as he was last seen)
+                rows[i] = kind, pics, (x, y), was[2] if was and math.dist(was[2], (x, y)) < 24 else (x, y), now
         self.room, self.rows = room, rows
 
     def _picture(self, shown, sheets, colors):
+        """-> its name, and where it goes from his place: left, top, w, h"""
+        x0, y0 = min(s[0] for s in shown), min(s[1] for s in shown)
+        shown = tuple((s[0] - x0, s[1] - y0) + tuple(s[2:]) for s in shown)
         used = b"".join(colors[p * 32:p * 32 + 32] for p in sorted({s[3] for s in shown}))
         key = shown, bytes(sheets), used
         if key in self.kept:
             self.kept.move_to_end(key)
-            return self.kept[key]
+            name, x, y, w, h = self.kept[key]
+            return name, x + x0, y + y0, w, h
         px = self.tiles.put(shown, sheets, colors)
         if not px:
             return None
@@ -160,7 +171,7 @@ class Folk:
         self.have(one[0], (w, h, data))
         while len(self.kept) > KEEPS:
             self.have(self.kept.popitem(last=False)[1][0], None)
-        return one
+        return one[0], x + x0, y + y0, w, h
 
     def leave(self):
         self.room, self.rows = None, {}

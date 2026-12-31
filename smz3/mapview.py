@@ -1,6 +1,7 @@
 """The live map of the Map tab: the two worlds, Super Metroid's areas, the dungeons and caves, what is still
 to be found in them, and the player. Atlas has the pictures (mapmaker.py makes them), MapView what is shown."""
 import collections
+import functools
 import math
 import os
 import queue
@@ -314,6 +315,11 @@ class Atlas:
         self.kept[name] = len(px)
         while sum(self.kept.values()) > KEEP:
             self.app.backend.drop(self.kept.popitem(last=False)[0])
+
+
+@functools.lru_cache(512)
+def _spot(room, x, y):
+    return where.find({"room": room, "x": x, "y": y})
 
 
 def cloudless(px):
@@ -2146,14 +2152,18 @@ class MapView:
             if not folk or not folk.rows or room.resting:
                 return
             r, now = folk.room, time.monotonic()
-            for kind, (name, dx, dy, w, h), (x, y), (ox, oy), since in sorted(folk.rows.values(), key=lambda q: q[2][1]):
+            g, left, top = self.grown or (1,) + tuple(self.off)         # (the map slides beneath them)
+            for kind, pics, (x, y), (ox, oy), since in sorted(folk.rows.values(), key=lambda q: q[2][1]):
                 u = min(1, (now - since) / .075)            # (he walks on from where he was)
                 px, py = ox + (x - ox) * u, oy + (y - oy) * u
-                spot = where.find({"room": r, "x": x / 8 + 1, "y": y / 8 + 1})
-                if spot[:2] != here or not app.backend.has_image(name):
+                spot = _spot(r, x // 8 + 1, y // 8 + 1)
+                if spot[:2] != here:
                     continue
-                a, b = at(spot[2] + (px - x) / 8, spot[3] + (py - y) / 8)
-                c.image(name, (0, 0, w, h), round(a + (dx - 8) * k), round(b + (dy - 8) * k), w * k, h * k)
+                a, b = at(spot[2] + px / 8 - x // 8, spot[3] + py / 8 - y // 8)
+                a, b = a * g + left, b * g + top
+                for name, dx, dy, w, h in pics:
+                    if app.backend.has_image(name):
+                        c.image(name, (0, 0, w, h), round(a + (dx - 8) * k * g), round(b + (dy - 8) * k * g), round(w * k * g), round(h * k * g))
             app.animate()
         c.on_top(draw)
 

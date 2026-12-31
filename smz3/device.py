@@ -421,8 +421,10 @@ class Painter:
                 self.sdl.SDL_FreeSurface(self.words.popitem(last=False)[1])
         return s
 
-    def image(self, name, w, h, rgba):
-        self.drop(name)
+    def image(self, name, w, h, rgba, loose=False):
+        """loose: a new name, which only ever moves on top of the page: what is made ready for that stays"""
+        if not loose or name in self.images:
+            self.drop(name)
         turned = bytearray(rgba)            # as the screen has its colours: SDL is much quicker at laying those down
         turned[0::4], turned[2::4] = rgba[2::4], rgba[0::4]
         keep = C.create_string_buffer(bytes(turned), len(rgba))
@@ -1405,11 +1407,13 @@ class Backend:
         """-> (when the top panel shows, or will show, its last picture; the seconds between two of its pictures)"""
         return self.display.beat(self.display.panels[0])
 
-    def image(self, name, w, h, rgba, bottom=False):
-        """bottom: only that panel shows it"""
+    def image(self, name, w, h, rgba, bottom=False, loose=False):
+        """bottom: only that panel shows it; loose: as in Painter.image()"""
         self.names.add(name)
         for p in self.painters[1:] if bottom else self.painters:
-            p.image(name, w, h, rgba)
+            p.image(name, w, h, rgba, loose)
+        if loose:
+            return
         self.last[1] = None
         if not bottom:
             self.last[0] = None

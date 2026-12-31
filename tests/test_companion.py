@@ -2301,7 +2301,7 @@ class Play(unittest.TestCase):
         room.emu = type("E", (), {"sram": 1, "running": True, "paused": False, "fresh": True, "loads": 0,
                              "quiet_until": 0, "held": set()})()
 
-        def ask(emu, flag, tell=None):
+        def ask(emu, flag, tell=None, more=()):
             seen.append((room.idles, room.entered > 0))
             if len(seen) == 10:
                 room.entered = 0
@@ -2329,7 +2329,7 @@ class Play(unittest.TestCase):
         room.emu = type("E", (), {"sram": 1, "running": True, "paused": False, "fresh": True, "loads": 0, "tuner": None,
                                   "quiet_until": 0, "held": set(), "find_memory": lambda s: False})()
         at = {"g": "z", "room": 0xBC, "door": 0, "x": 50, "y": 5}
-        real, where.ask, room.closed = where.ask, lambda emu, flag, tell=None: dict(at), False
+        real, where.ask, room.closed = where.ask, lambda emu, flag, tell=None, more=(): dict(at), False
         room._look = lambda emu: None
         loops = [threading.Thread(target=t, daemon=True) for t in (room._where_loop, room._game_loop)]
         try:
@@ -2465,7 +2465,7 @@ class Play(unittest.TestCase):
         room.emu = type("E", (), {"sram": 1, "running": True, "paused": False, "fresh": False, "loads": 0,
                              "quiet_until": 0, "held": set()})()
 
-        def ask(emu, flag, tell=None):
+        def ask(emu, flag, tell=None, more=()):
             seen.append((room.where, room.resting))
             room.closed = len(answers) == 1
             return answers.pop(0)
@@ -6415,15 +6415,82 @@ class Eggs(unittest.TestCase):
         f.tiles.tile = lambda t, sheets: [[1] * 8 for _ in range(8)]
         f.seen(who, bytes(4), bytes(256), 5, 1.0)
         self.assertEqual((sorted(f.rows), len(have)), ([0, 2], 2))
-        name, x, y, w, h = f.rows[2][1]
+        (name, x, y, w, h), = f.rows[2][1]
         self.assertEqual((x, y, w, h, len(have[name][2])), (-1, -9, 18, 26, 18 * 26 * 4))
         f.seen(who, bytes(4), bytes(256), 5, 1.1)
         self.assertEqual(len(have), 2)                          # (kept)
         gone = {2: who[2][:3] + ((), False)}
         f.seen(gone, bytes(4), bytes(256), 5, 1.2)              # off the screen: as last seen
-        self.assertEqual(f.rows[2][1][0], name)
+        self.assertEqual(f.rows[2][1][0][0], name)
         f.seen({2: who[2][:3] + ((), True)}, bytes(4), bytes(256), 5, 1.3)
         self.assertEqual(f.rows, {})                            # on it and nothing shows: not there
+
+    def test_a_fairy_flies_in_one_picture(self):
+        have = {}
+        f = folk.Folk("none", lambda name, pic: have.update({name: pic}))
+        f.tiles.tile = lambda t, sheets: [[1] * 8 for _ in range(8)]
+        for up in range(30):                                    # her shadow stays on the ground
+            who = {0: (0xE3, 100, 90, ((0, -up, 0xEA, 1, 0, 1), (0, 4, 0x6C, 1, 0, 1)), True)}
+            f.seen(who, bytes(4), bytes(256), 5, 1 + up / 10)
+            low, her = f.rows[0][1]
+            self.assertEqual((low[1:3], her[1:3]), ((-1, 3), (-1, -up - 1)))
+        self.assertEqual(len(have), 2)
+
+    def test_who_is_there_is_read_at_the_same_go(self):
+        e, asked = self.game(), []
+        e.data[0x10], e.loads, e.held = 7, 0, set()
+        read = e.read_all
+        e.read_all = lambda parts: asked.append(len(parts)) or read(parts)
+        a, s, r = screen()
+        f = r.people = folk.Folk("none", lambda *q: None)
+        r.watched = r.meets = True
+        self.assertEqual(r.besides(), folk.PARTS)
+        r.gates = next(iter(where.CRACKED)), 0, False
+        self.assertEqual(len(r.besides()), len(folk.PARTS) + 1)
+        where.ask(e, game.GAME_FLAG, lambda *now: r._cross(e, *now), r.besides())
+        self.assertIsNotNone(r.glance)
+        f.look(e, 0, r.glance)
+        self.assertEqual(len(asked), 1)
+        r.watched, r.gates = False, None
+        self.assertEqual(r.besides(), ())
+
+    def test_people_stay_where_they_are_as_the_map_slides(self):
+        a, s, r = screen()
+        a.game_up = a.players = True
+        a.backend.image("me.z", 1, 1, b"")
+        a.backend.image("folk.1", 1, 1, b"")
+        s.map._shown = lambda: False                            # (at once)
+        a.atlas.room = lambda r, size, cave: "room"
+        a.backend.has_image = lambda k: True
+        r.items = {"game": "z3", "done": set(), "have": {}}
+        for zoom in (False, True):
+            for x in (20., 24., 28.):
+                r.where = {"g": "z", "room": 0x3C, "x": x, "y": 40.}
+                m = s.map
+                m.look()
+                m.near = zoom
+                m.trail.clear()
+                a.dirty = True
+                a.tick(0)
+                r.people = types.SimpleNamespace(room=0x3C, rows={0: (0xE3, (("folk.1", 0, 0, 16, 16),), (round(x * 8) - 8, 312),
+                                                                      (round(x * 8) - 8, 312), time.monotonic() - 1)})
+                a.dirty = True
+                a.tick(0)
+                for slid in ((0, 0), (-60, 35)):                # (as slide() has it, a moment after the page was drawn)
+                    m.drawn = m.drawn and (m.drawn[0], m.drawn[1] - slid[0] / 40, m.drawn[2] - slid[1] / 40)
+                    mid = lambda name: next((o[6] + o[8] / 2, o[7] + o[9] / 2) for o in a.canvas.over() if o[0] == "i" and o[1] == name)
+                    here, them = mid("me.z"), mid("folk.1")
+                    self.assertLess(math.dist(here, them), 4, (zoom, x, slid, here, them))
+
+    def test_a_new_picture_of_them_leaves_the_page(self):
+        a, s, r = screen()
+        a.tick(0)
+        a.dirty, done = False, []
+        a.quietly(lambda: done.append(1))
+        drawn = a.draw
+        a.draw = lambda: done.append("page") or drawn()
+        a.tick(0)
+        self.assertEqual(done, [1])
 
     def test_a_fairy_heals(self):
         a, s, r = screen()
