@@ -5888,12 +5888,22 @@ class Route(unittest.TestCase):
         for at in sea:
             self.assertNotEqual(rooms(*at), {0x93FE}, at)
         self.assertEqual(rooms(40, 40), {0x93FE})               # by the door to the Bowling Alley's path: the tunnel, up
-        # no way from the sea to that door: to the Gravity Suit it is through the ship and out at its top
+        # no way from the sea to that door: to the Gravity Suit it is through the ship, out at its top and down by there
         m.going = (135,)
         for at in sea:
             way = rooms(*at)
-            self.assertTrue({0xCA08, 0xCA52, 0xC98E, 0xCE40} <= way and 0x9461 not in way, (at, way))
+            self.assertTrue({0xCA08, 0xCA52, 0x9461, 0x968F, 0xC98E, 0xCE40} <= way, (at, way))
         self.assertNotIn(0xCA08, rooms(56, 28))
+        # the corridor behind the door at the top right leads nowhere: out again, and down through West Ocean's floor
+        def alley(bx, by):
+            y = route.ROOMS[0xC98E]
+            room.where = {"g": "s", "a": 0, "id": 0xC98E, "x": y["x"] + bx / 16 - .5, "y": y["y"] + by / 16 - .5}
+            m.trip()
+            return {p[0] for p, _ in m.paths[3]}
+        for at in ((40, 8), (60, 8), (80, 4)):
+            self.assertTrue({0x93FE, 0x9461, 0x968F, 0xCE40} <= alley(*at), at)
+        for at in ((10, 25), (50, 25), (74, 25), (24, 40)):             # in the hall, by the statue, and by the door
+            self.assertFalse({0x93FE, 0x9461, 0x968F} & alley(*at), at)
 
     def test_the_door_nearest_by_can_be_behind_a_wall(self):
         """places in all the rooms where the nearest door or treasure isn't one they can walk to: (in blocks)"""
@@ -5907,6 +5917,7 @@ class Route(unittest.TestCase):
                 (0xA923, 120, 40, "0"), (0xAA41, 20, 11, "1"), (0xACB3, 6, 46, "2"), (0xB283, 6, 20, "1"),
                 (0xB3A5, 7, 30, "3"), (0xB40A, 55, 30, "0"), (0xB4AD, 8, 62, "2"), (0xB5D5, 23, 15, "0"),
                 (0xB656, 24, 40, "1"), (0xB6C1, 8, 14, "1"), (0xCAF6, 56, 88, "i128"), (0xCDF1, 38, 9, "0"),
+                (0xC98E, 75, 7, "0"), (0xC98E, 70, 26, "1"), (0xC98E, 37, 40, "i130"),
                 (0xCEFB, 8, 19, "0"), (0xCFC9, 10, 44, "3"), (0xD1DD, 48, 12, "i142"), (0xD48E, 8, 19, "2"),
                 (0xD5A7, 62, 10, "2"), (0xD5A7, 30, 25, "1"), (0xD646, 24, 45, "3"), (0xD69A, 8, 29, "0")):
             x, y = bx / 16 - .47, (by * 16 - 5) / 256 - .5
@@ -5948,7 +5959,8 @@ class Route(unittest.TestCase):
                 (0x9CB3, "1", "2", ("speed",), True), (0x99BD, "3", "i9", ("morph",), True), (0x99BD, "0", "i9", (), False),
                 (0xB510, "2", "0", (), False), (0xB510, "0", "2", (), True), (0xD617, "1", "0", ("speed",), False),
                 (0xD5A7, "0", "1", ("pb",), False), (0xD646, "3", "2", (), False), (0xD646, "0", "3", (), True),
-                (0xD69A, "0", "1", (), False), (0xD69A, "1", "0", (), True), (0x9E11, "1", "i24", (), False)):
+                (0xD69A, "0", "1", (), False), (0xD69A, "1", "0", (), True), (0x9E11, "1", "i24", (), False),
+                (0xC98E, "0", "2", (), False), (0xC98E, "0", "1", (), False), (0xC98E, "1", "2", (), True)):
             self.assertEqual(way(room, a, b, *without), there, (hex(room), a, b, without))
 
     def test_what_is_chosen_stays_in_the_status_line(self):
@@ -6110,7 +6122,7 @@ class Route(unittest.TestCase):
                 room.where = {"g": "s", "a": x["a"], "id": id, "x": x["x"] + sq[0], "y": x["y"] + sq[1]}
                 m.trip()
                 go = route.Route(room.player, bytes(0xA8))
-                fresh = go.plan(go.start(id, sq), route.home(goal))
+                fresh = go.plan(go.start(id, sq, False, route.above(id, *sq)), route.home(goal))
                 self.assertEqual(m.paths[3], fresh, (name, sq))         # just as if one had only now asked for it
                 ways_.append(str(fresh and [p for p, _ in fresh][1:]))
                 parts.append(set(go.start(id, sq)))

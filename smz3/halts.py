@@ -169,7 +169,6 @@ HALTS = {
     (0xB6C1, 1, 2): ("", 0x0, (("BombWalls", 11, 34),)),
     (0xB6C1, 2, 0): ("", 0x0, (("BombWalls", 9, 34),)),
     (0xB6C1, 2, 1): ("", 0x0, (("BombWalls", 11, 34),)),
-    (0xC98E, 0, 1): ("Grapple or SpaceJump", 0x3C, (("Morph", 36, 45),)),
     (0xC98E, 1, 2): ("SpeedBooster", 0x3E7C0, (("UsePB or SpeedBooster", 18, 44), ("Morph", 20, 45),)),
     (0xC98E, 1, 3): ("", 0x0, (("Passages", 18, 44), ("Morph", 20, 45),)),
     (0xC98E, 2, 1): ("", 0x0, (("Morph", 36, 45), ("UsePB", 18, 44),)),
