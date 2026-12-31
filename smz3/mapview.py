@@ -291,8 +291,8 @@ def only(px, size, tiles):
 
 
 def _points(area, cells, at):
-    """a way through these squares of an area's map, on the screen"""
-    return [tuple(map(round, at(*q[:2]))) + q[2:] for q in route.course(area, cells)]
+    """a way through these squares of an area's map, on the screen: the points of each"""
+    return [[tuple(map(round, at(*q[:2]))) + q[2:] for q in all_] for all_ in route.course(area, cells)]
 
 
 def _runs(points):
@@ -877,7 +877,7 @@ class MapView:
                 self._way(c, at)
                 boxes = [(min(p[0] for p in run) - 6, min(p[1] for p in run) - 6, max(p[0] for p in run) + 6,
                           max(p[1] for p in run) + 6) for leg in legs if leg.area == self.area
-                         for run in _runs(_points(leg.area, leg.cells, at))]
+                         for run in _runs(sum(_points(leg.area, leg.cells, at), []))]
                 for op in above:                    # (with all that lies on what is drawn again)
                     box = _box(op)
                     if box and any(box[0] < x1 and x0 < box[2] and box[1] < y1 and y0 < box[3] for x0, y0, x1, y1 in boxes):
@@ -894,9 +894,11 @@ class MapView:
         for leg in self.trip()[0]:
             if leg.area != self.area or not leg.cells:
                 continue
-            points = lambda cells: _points(leg.area, cells, at)
-            cut = len(leg.cells) - 1 if leg.stop is None else leg.stop
-            free, rest = (points(leg.cells[:cut + 1]), points(leg.cells[cut:])) if leg.free else ([], points(leg.cells))
+            points = _points(leg.area, leg.cells, at)
+            cut = len(points) - 1 if leg.stop is None else leg.stop
+            free, rest = sum(points[:cut + 1], []), points[cut][-1:] + sum(points[cut + 1:], [])
+            if not leg.free:
+                free, rest = [], sum(points, [])
             if leg.at and leg.free:                 # (solid right up to it)
                 there = tuple(map(round, at(*leg.at)))
                 free, rest = free + [there], [there] + rest[1:]

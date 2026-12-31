@@ -496,6 +496,7 @@ def cells(room):
     return out
 
 
+ASIDE = .2                                          # how far from a square's middle a line lies that has another beside it
 # the rooms that the game's map draws as slopes: the middle of each, in squares of the room, from where it starts to its end
 SLOPES = {0x990D: ((4.5, 0), (.5, 2)), 0xA923: ((2.5, 0), (6.5, 2))}
 _slopes = {}
@@ -522,14 +523,46 @@ def middle(area, x, y):
     return x, y0 + (y1 - y0) * (x - x0) / (x1 - x0)
 
 
+def hairpins(cells):
+    """where a way turns round and goes back over the squares it came by, in a row -> {the step from square k to the next:
+    how far aside its line is drawn (x, y)}: so one sees two lines there, out and back, that don't cross where they part"""
+    aside = {}
+    go = [(c - a, d - b) for (a, b), (c, d) in zip(cells, cells[1:])]
+    for k in range(1, len(go)):
+        x, y = go[k]
+        if go[k - 1] != (-x, -y) or not x and not y:
+            continue
+        n = 1                                       # how many steps are gone out and back
+        while k - n - 1 >= 0 and k + n < len(go) and go[k + n] == (x, y) and go[k - n - 1] == (-x, -y):
+            n += 1
+        on, off = go[k + n] if k + n < len(go) else (0, 0), go[k - n - 1] if k - n > 0 else (0, 0)
+        # (back on the side it leaves to, or not on the one it came from)
+        side = on[1] + on[0] if (on[0] == 0) != (x == 0) and on != (0, 0) else 0
+        side = side or (off[1] + off[0] if (off[0] == 0) != (x == 0) and off != (0, 0) else 0) or -1
+        for j in range(n):
+            for step, far in ((k + j, side * ASIDE), (k - 1 - j, -side * ASIDE)):
+                aside[step] = (0, far) if x else (far, 0)
+    return aside
+
+
 def course(area, cells):
-    """a way through these squares, as points: those on a slope have a third part, and between two such it goes straight"""
-    out, last = [], None
+    """a way through these squares -> for each of them its points: those on a slope have a third part, and between two
+    such it goes straight"""
+    out, last, aside = [], None, hairpins(cells)
     for k, (x, y) in enumerate(cells):
-        ends = slope(area, x, y)
+        ends, now = slope(area, x, y), []
         if k and ends != last:                      # onto it or off it, at the nearer end
-            out += [min(e, key=lambda q: abs(q[0] - (x if e is last else cells[k - 1][0]))) + (1,) for e in (last, ends) if e]
-        out.append(middle(area, x, y) + ((1,) if ends else ()))
+            now += [min(e, key=lambda q: abs(q[0] - (x if e is last else cells[k - 1][0]))) + (1,) for e in (last, ends) if e]
+        if ends:
+            now.append(middle(area, x, y) + (1,))
+        else:
+            by, to = aside.get(k - 1, (0, 0)), aside.get(k, (0, 0))
+            if 0 < k < len(cells) - 1 and (cells[k - 1][0] == x) != (cells[k + 1][0] == x):     # (a corner: one point)
+                by = to = by[0] + to[0], by[1] + to[1]
+            for dx, dy in (by, to):
+                if (x + dx, y + dy) not in now:
+                    now.append((x + dx, y + dy))
+        out.append(now)
         last = ends
     return out
 

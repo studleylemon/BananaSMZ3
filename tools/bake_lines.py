@@ -165,11 +165,23 @@ def one(room):
             else:
                 k += 1
         out = [q for q, _ in runs]
-        for k in range(1, len(out) - 1):            # (where one comes through a square twice, once by its corner only)
+
+        def around(out, k, taken):
+            """where one comes through a square twice, once by its corner only: then the other way around that corner"""
             (a, b), (c, d) = out[k - 1], out[k + 1]
             other = (a, d) if out[k] == (c, b) else (c, b)
-            if a != c and b != d and out[k] in out[k + 1:] and other in on_map and other not in out:
-                out[k] = other
+            fits = a != c and b != d and out[k] in out[k + 1:] and other in on_map and other not in taken
+            return out[:k] + [other] + out[k + 1:] if fits else out
+
+        for k in range(1, len(out) - 1):
+            out = around(out, k, out)
+        # and where one was there before, if no more of the way is then gone twice. (The last first: that can free another)
+        twice = lambda out: (len(out) - 1 - len({frozenset(e) for e in zip(out, out[1:])}), sum(a == c for a, c in zip(out, out[2:])))
+        new = out
+        for k in reversed(range(1, len(out) - 1)):
+            new = around(new, k, new[k:])
+        if twice(new) <= twice(out):
+            out = new
         return out
 
     text = {}

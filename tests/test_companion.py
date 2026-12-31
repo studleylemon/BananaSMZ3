@@ -5699,7 +5699,7 @@ class Hints(unittest.TestCase):
 class Slopes(unittest.TestCase):
     """the two rooms that the game's map draws as slopes: the line goes down their middle"""
     def test_the_course(self):
-        on = lambda cells: route.course(0, cells)
+        on = lambda cells: sum(route.course(0, cells), [])
         down = [(17, 5), (16, 5), (15, 5), (15, 6), (14, 6), (13, 6), (13, 7), (12, 7), (11, 7)]
         there, back = on(down), on(down[::-1])
         self.assertEqual(there, back[::-1])
@@ -5707,12 +5707,12 @@ class Slopes(unittest.TestCase):
         for q in there[1:-2]:                                           # two along for each one down
             self.assertEqual((16.5 - q[0]) / 2, q[1] - 5)
         self.assertEqual(on([(11, 7), (12, 7)]), [(11, 7), (12, 7)])    # elsewhere the squares as they are
-        self.assertEqual(route.course(1, down), down)                   # and on another area's map
+        self.assertEqual(sum(route.course(1, down), []), down)                   # and on another area's map
         self.assertEqual(on(down[3:5]), [(15, 5.75, 1), (14, 6.25, 1)]) # from the middle of it
 
     def test_the_pieces(self):
         at = lambda x, y: (x * 24, y * 24)
-        line = mapview._runs(mapview._points(0, [(17, 5), (16, 5), (15, 5), (15, 6), (14, 6), (13, 6), (13, 7), (12, 7)], at))
+        line = mapview._runs(sum(mapview._points(0, [(17, 5), (16, 5), (15, 5), (15, 6), (14, 6), (13, 6), (13, 7), (12, 7)], at), []))
         self.assertEqual((line[0], line[-1]), (((408, 120), (396, 120)), ((300, 168), (288, 168))))
         for (x0, y0), (x1, y1) in line[1:-1]:
             self.assertEqual((x0 - x1) / 2, y1 - y0)
@@ -5738,6 +5738,39 @@ class Slopes(unittest.TestCase):
                 x, y = (int((o + a + (b - a) * k / 32 + .5) * 8) for o, a, b in ((r["x"], x0, x1), (r["y"], y0, y1)))
                 for up in range(-2, 3):
                     self.assertEqual(px[((y + up) * w + x) * 4:][:4], bytes((58, 38, 84, 255)), (hex(key), k, up))
+
+
+class Hairpins(unittest.TestCase):
+    """a way that has to go back over squares it came by"""
+    def runs(self, cells):
+        return mapview._runs(sum(mapview._points(1, cells, lambda x, y: (x * 100, y * 100)), []))
+
+    def test_out_and_back_lie_side_by_side(self):
+        for flip in (lambda x, y: (x, y), lambda x, y: (x, -y), lambda x, y: (y, x), lambda x, y: (-y, -x)):
+            for cells in ([(0, 0), (1, 0), (2, 0), (1, 0), (1, 1)], [(1, -1), (1, 0), (2, 0), (3, 0), (2, 0), (1, 0), (1, 1)],
+                          [(0, 0), (1, 0), (0, 0), (0, 1), (1, 1)], [(1, -1), (1, 0), (2, 0), (1, 0), (0, 0)]):
+                cells = [flip(*q) for q in cells]
+                got = self.runs(cells)
+                for k, (a, b) in enumerate(got):
+                    for c, d in got[k + 2:]:                # no two pieces touch but one after the other
+                        self.assertFalse(max(min(a[0], b[0]), min(c[0], d[0])) <= min(max(a[0], b[0]), max(c[0], d[0])) and
+                                         max(min(a[1], b[1]), min(c[1], d[1])) <= min(max(a[1], b[1]), max(c[1], d[1])),
+                                         (cells, got))
+                for (_, b), (c, _) in zip(got, got[1:]):
+                    self.assertEqual(b, c)
+        self.assertEqual(route.hairpins([(0, 0), (1, 0), (1, 1), (0, 1)]), {})          # nothing gone twice in a row
+        self.assertEqual(route.hairpins([(0, 0)]), {})
+
+    def test_big_pink(self):
+        """under its upper floor one goes right to the gap and back; above it, the line runs on to the door just once"""
+        room, first = 0x9D19, set()
+        for part in range(len(route.LINES[room]["at"])):
+            way = route.line(room, part, "0")
+            if way and way[0][1] in (1, 2, 3):
+                self.assertEqual(way[-2:], [(2, 0), (3, 0)])
+                self.assertEqual(way.count((3, 0)), 1, way)
+                first.add(way[0])
+        self.assertTrue({(2, 1), (2, 2), (3, 2)} <= first)
 
 
 class Statue(unittest.TestCase):
