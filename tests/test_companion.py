@@ -5696,6 +5696,50 @@ class Hints(unittest.TestCase):
         self.assertEqual(r.page, 0)
 
 
+class Slopes(unittest.TestCase):
+    """the two rooms that the game's map draws as slopes: the line goes down their middle"""
+    def test_the_course(self):
+        on = lambda cells: route.course(0, cells)
+        down = [(17, 5), (16, 5), (15, 5), (15, 6), (14, 6), (13, 6), (13, 7), (12, 7), (11, 7)]
+        there, back = on(down), on(down[::-1])
+        self.assertEqual(there, back[::-1])
+        self.assertEqual((there[:2], there[-3:]), ([(17, 5), (16.5, 5, 1)], [(12.5, 7, 1), (12, 7), (11, 7)]))
+        for q in there[1:-2]:                                           # two along for each one down
+            self.assertEqual((16.5 - q[0]) / 2, q[1] - 5)
+        self.assertEqual(on([(11, 7), (12, 7)]), [(11, 7), (12, 7)])    # elsewhere the squares as they are
+        self.assertEqual(route.course(1, down), down)                   # and on another area's map
+        self.assertEqual(on(down[3:5]), [(15, 5.75, 1), (14, 6.25, 1)]) # from the middle of it
+
+    def test_the_pieces(self):
+        at = lambda x, y: (x * 24, y * 24)
+        line = mapview._runs(mapview._points(0, [(17, 5), (16, 5), (15, 5), (15, 6), (14, 6), (13, 6), (13, 7), (12, 7)], at))
+        self.assertEqual((line[0], line[-1]), (((408, 120), (396, 120)), ((300, 168), (288, 168))))
+        for (x0, y0), (x1, y1) in line[1:-1]:
+            self.assertEqual((x0 - x1) / 2, y1 - y0)
+        for (_, b), (c, _) in zip(line, line[1:]):
+            self.assertEqual(b, c)                                      # without a gap
+        self.assertEqual(mapview._runs([(0, 0), (24, 24)]), [((0, 0), (24, 0)), ((24, 0), (24, 24))])
+        c = ui.Canvas()
+        mapview._stroke(c, (10, 40), (50, 20), 2, "#FFFFFF")
+        drawn = [op[1:5] for op in c.ops]
+        for x in range(10, 50):                                         # every column of it, about its middle
+            self.assertTrue(any(a <= x < a + w and b <= 40 - (x - 10) / 2 <= b + h for a, b, w, h in drawn), x)
+        self.assertEqual((min(q[0] for q in drawn), max(q[0] + q[2] for q in drawn)), (8, 52))
+
+    @unittest.skipUnless(os.environ.get("SMZ3_ROMS"), "needs the two games")
+    def test_it_stays_inside_the_walls(self):
+        """on the game's own map: no wall within two of its pixels above and below the middle"""
+        sm = rom.read_game(*rom.find_games([os.environ["SMZ3_ROMS"]])["sm"])[1]
+        for key, ends in route.SLOPES.items():
+            r = route.ROOMS[key]
+            w, _, px = mapmaker.area(sm, r["a"])
+            (x0, y0), (x1, y1) = ends
+            for k in range(33):
+                x, y = (int((o + a + (b - a) * k / 32 + .5) * 8) for o, a, b in ((r["x"], x0, x1), (r["y"], y0, y1)))
+                for up in range(-2, 3):
+                    self.assertEqual(px[((y + up) * w + x) * 4:][:4], bytes((58, 38, 84, 255)), (hex(key), k, up))
+
+
 class Statue(unittest.TestCase):
     """the Bowling Alley's statue is the player's mark while it carries Samus"""
     def ask(self, step, kind=0xF0FF, room=0xC98E, state=8):

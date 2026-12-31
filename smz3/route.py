@@ -496,6 +496,44 @@ def cells(room):
     return out
 
 
+# the rooms that the game's map draws as slopes: the middle of each, in squares of the room, from where it starts to its end
+SLOPES = {0x990D: ((4.5, 0), (.5, 2)), 0xA923: ((2.5, 0), (6.5, 2))}
+_slopes = {}
+
+
+def slope(area, x, y):
+    """the slope a square of an area's map lies on, as its two ends there, or None"""
+    if not _slopes:
+        for key, ends in SLOPES.items():
+            r = ROOMS[key]
+            a, b = sorted(q[0] for q in ends)
+            for sx, sy in shape(key):
+                if a < sx < b:
+                    _slopes[r["a"], r["x"] + sx, r["y"] + sy] = tuple((r["x"] + u, r["y"] + v) for u, v in ends)
+    return _slopes.get((area, x, y))
+
+
+def middle(area, x, y):
+    """where a way goes through that square: its middle, or the slope's"""
+    ends = slope(area, x, y)
+    if not ends:
+        return x, y
+    (x0, y0), (x1, y1) = ends
+    return x, y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+
+
+def course(area, cells):
+    """a way through these squares, as points: those on a slope have a third part, and between two such it goes straight"""
+    out, last = [], None
+    for k, (x, y) in enumerate(cells):
+        ends = slope(area, x, y)
+        if k and ends != last:                      # onto it or off it, at the nearer end
+            out += [min(e, key=lambda q: abs(q[0] - (x if e is last else cells[k - 1][0]))) + (1,) for e in (last, ends) if e]
+        out.append(middle(area, x, y) + ((1,) if ends else ()))
+        last = ends
+    return out
+
+
 class Leg:
     """what of a way lies on one map. area: None in Zelda's worlds; cells: the squares of the area's map one goes
     through; stop: which of them one gets no further than, or None, and mark, about where what is in the way lies;

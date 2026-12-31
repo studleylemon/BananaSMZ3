@@ -290,11 +290,21 @@ def only(px, size, tiles):
     return bytes(out)
 
 
+def _points(area, cells, at):
+    """a way through these squares of an area's map, on the screen"""
+    return [tuple(map(round, at(*q[:2]))) + q[2:] for q in route.course(area, cells)]
+
+
 def _runs(points):
-    """a line through these as straight pieces along the map's rows and columns"""
+    """a line through these as straight pieces along the map's rows and columns, and down its slopes (route.course())"""
     out = []
-    for (x0, y0), (x1, y1) in zip(points, points[1:]):
-        for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1))):
+    for p, q in zip(points, points[1:]):
+        (x0, y0), (x1, y1) = p[:2], q[:2]
+        slants = p[2:] and q[2:] and x0 != x1 and y0 != y1
+        for a, b in (((x0, y0), (x1, y1)),) if slants else (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1))):
+            if slants:
+                out.append((a, b))
+                continue
             if a == b:
                 continue
             if out and out[-1][1] == a and (out[-1][0][0] == b[0] or out[-1][0][1] == b[1]) and \
@@ -325,11 +335,24 @@ def _box(op):
     return x, y, x + w, y + h
 
 
+def _stroke(c, a, b, grow, color):
+    """one of those pieces"""
+    (x0, y0), (x1, y1) = sorted((a, b))
+    if y0 == y1 or x0 == x1:
+        c.rect(x0 - grow, min(y0, y1) - grow, x1 - x0 + grow * 2, abs(y1 - y0) + grow * 2, color, grow)
+        return
+    for x, y in (a, b):
+        c.rect(x - grow, y - grow, grow * 2, grow * 2, color, grow)
+    for x in range(x0, x1, 2):                      # (upright slices: there are no slanted ones)
+        y = round(y0 + (y1 - y0) * (x + 1 - x0) / (x1 - x0))
+        c.rect(x, y - grow, min(3, x1 - x), grow * 2, color)
+
+
 def _dots(points, far=13):
     """places evenly along such a line"""
     out, left = [], 0
     for (x0, y0), (x1, y1) in _runs(points):
-        long = abs(x1 - x0) + abs(y1 - y0)
+        long = math.hypot(x1 - x0, y1 - y0)
         while left <= long:
             out.append((round(x0 + (x1 - x0) * left / long), round(y0 + (y1 - y0) * left / long)))
             left += far
@@ -854,7 +877,7 @@ class MapView:
                 self._way(c, at)
                 boxes = [(min(p[0] for p in run) - 6, min(p[1] for p in run) - 6, max(p[0] for p in run) + 6,
                           max(p[1] for p in run) + 6) for leg in legs if leg.area == self.area
-                         for run in _runs([tuple(map(round, at(*q))) for q in leg.cells])]
+                         for run in _runs(_points(leg.area, leg.cells, at))]
                 for op in above:                    # (with all that lies on what is drawn again)
                     box = _box(op)
                     if box and any(box[0] < x1 and x0 < box[2] and box[1] < y1 and y0 < box[3] for x0, y0, x1, y1 in boxes):
@@ -871,23 +894,24 @@ class MapView:
         for leg in self.trip()[0]:
             if leg.area != self.area or not leg.cells:
                 continue
-            points = [tuple(map(round, at(*q))) for q in leg.cells]
-            cut = len(points) - 1 if leg.stop is None else leg.stop
-            there = [tuple(map(round, at(*leg.at)))] if leg.at else points[cut:cut + 1]      # (solid right up to it)
-            free, rest = (points[:cut + 1] + there, there + points[cut + 1:]) if leg.free else ([], points)
+            points = lambda cells: _points(leg.area, cells, at)
+            cut = len(leg.cells) - 1 if leg.stop is None else leg.stop
+            free, rest = (points(leg.cells[:cut + 1]), points(leg.cells[cut:])) if leg.free else ([], points(leg.cells))
+            if leg.at and leg.free:                 # (solid right up to it)
+                there = tuple(map(round, at(*leg.at)))
+                free, rest = free + [there], [there] + rest[1:]
             for grow, color in ((6, BLACK), (4, GOLD)):
                 for x, y in _dots(rest):
                     c.rect(x - grow, y - grow, grow * 2, grow * 2, color, grow)
             for grow, color in ((4, BLACK), (2, GOLD)):
-                for (x0, y0), (x1, y1) in _runs(free):
-                    c.rect(min(x0, x1) - grow, min(y0, y1) - grow, abs(x1 - x0) + grow * 2, abs(y1 - y0) + grow * 2,
-                           color, grow)
+                for a, b in _runs(free):
+                    _stroke(c, a, b, grow, color)
 
     def _way_stops(self, c, at):
         """where one gets no further"""
         for leg in self.trip()[0]:
             if leg.area == self.area and leg.cells and leg.stop is not None:
-                x, y = map(round, at(*(leg.at or leg.cells[leg.mark])))
+                x, y = map(round, at(*(leg.at or route.middle(leg.area, *leg.cells[leg.mark]))))
                 c.rect(x - 8, y - 8, 16, 16, BLACK, 8)
                 c.rect(x - 6, y - 6, 12, 12, "#F03020", 6)
                 c.rect(x - 4, y - 1, 8, 3, INK)
@@ -899,7 +923,7 @@ class MapView:
             if leg.area != self.area or not leg.cells:
                 continue
             if first and (leg.to is not None or self.chosen != self.going):
-                x, y = at(*leg.cells[-1])
+                x, y = at(*route.middle(leg.area, *leg.cells[-1]))
                 if self._seen(c, x, y, 18):
                     self._corners(c, x, y, 13)
             first = False
