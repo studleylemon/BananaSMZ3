@@ -4,6 +4,7 @@ import collections
 import math
 import os
 import queue
+import struct
 import subprocess
 import sys
 import threading
@@ -77,6 +78,7 @@ class Atlas:
         self.folder = mapmaker.folder(app.store.folder)
         self.proc = None
         self.ready = self.world = self.menus = self.ending = self.opened = False
+        self.gates = None                   # where each opened door lies in their picture
         self.foes = False               # the files of foes.py's pictures are there
         self.kin = collections.OrderedDict()        # those that are loaded: file -> its pictures' names, None until then
         self.letters = {}               # each game's own: mapmaker.spread()'s, for the fanfare
@@ -117,6 +119,8 @@ class Atlas:
                 self.jobs.put("menus")
             elif word[:1] == [b"ending"] and not self.ending:
                 self.jobs.put("ending")
+            elif word[:1] == [b"gates"] and not self.gates:
+                self.jobs.put("gates")
             elif word[:1] == [b"opened"] and not self.opened:
                 self.jobs.put("opened")
             elif word[:1] == [b"foes"]:
@@ -196,6 +200,10 @@ class Atlas:
                     d = mapmaker.unpack(self._read(os.path.join(self.folder, ending.FILE)))
                     self.app.post(lambda d=d: self._ending(d))
                     continue
+                if job == "gates":
+                    d = mapmaker.unpack(self._read(os.path.join(self.folder, mapmaker.GATES)))
+                    self.app.post(lambda d=d: self._gates(d))
+                    continue
                 if job == "opened":
                     d = mapmaker.unpack(self._read(os.path.join(self.folder, mapmaker.OPENED)))
                     self.app.post(lambda d=d: self._opened(d))
@@ -237,7 +245,8 @@ class Atlas:
             return
         try:
             path = job[1] if isinstance(job, tuple) else os.path.join(
-                self.folder, {"menus": mapmaker.MENUS, "ending": ending.FILE, "opened": mapmaker.OPENED}.get(job, mapmaker.WORLD))
+                self.folder, {"menus": mapmaker.MENUS, "ending": ending.FILE, "opened": mapmaker.OPENED,
+                              "gates": mapmaker.GATES}.get(job, mapmaker.WORLD))
             os.unlink(path)
         except OSError:
             pass
@@ -287,6 +296,12 @@ class Atlas:
         for n in ("room", "dark", "triforce"):
             self.app.backend.image("end." + n, *d[n], bottom=True)
         self.ending = True
+
+    def _gates(self, d):
+        for n in mapmaker.SIZES:
+            self.app.backend.image("map.gates.%d" % n, *d[str(n)], bottom=True)
+        self.gates = mapmaker.gates()[0]
+        self.app.dirty = True
 
     def _opened(self, d):
         for n in mapmaker.SIZES:
@@ -1959,11 +1974,16 @@ class MapView:
         here, key = (self.inside, self.floor), (self.inside, self.floor, self.app.atlas.world is not None)
         if self.ways[0] != key:
             self.ways = key, where.ways(f)
+            self.above = [next((ty - 64 * gy - g[2] for gx, gy, r in f["r"] for g in mapmaker.PLACES["gates"].get(str(r), ())
+                                if g[1] - 2 <= tx - 64 * gx <= g[1] + g[3] + 2 and 0 <= ty - 64 * gy - g[2] <= min(6, g[4])), None)
+                          for tx, ty, *_ in self.ways[1]]
         lit = self.landed if self.landed and self.landed[:2] == here and self.chosen == LANDED else None
         for n, (tx, ty, kind, to) in enumerate(self.ways[1]):
             x, y = map(round, at(tx, ty))
             if not self._seen(c, x, y, 24):
                 continue
+            if self.zoom and self.above[n] is not None:     # (it would hide what opens there)
+                y = round(at(tx, ty - self.above[n])[1]) - 15
             t = "Out" if kind == "out" else where.floors(to[0])[to[1]]["l"] if to[:2] != here else ""
             w, k = 24 + (ui.menu_width(t.upper()) + 4 if t else 0), "way:%d" % n
             if not self.zoom:                       # (all of it shows: these too, at the very edge)
@@ -2080,6 +2100,7 @@ class MapView:
                 elif x - side < rx < x + w and top - side < ry < top + h:
                     missing.append(r in self.app.atlas.bad or bool(self.app.atlas.error))
                 if name:
+                    self._gates(c, f, r, rx, ry, side, size)
                     self._opened(c, f, r, rx, ry, side, size)
             at = lambda a, b: (ox + a * t, oy + b * t)
             self._ways(c, f, at)
@@ -2135,6 +2156,41 @@ class MapView:
                 c.image(name, (0, 0, w, h), round(a + (dx - 8) * k), round(b + (dy - 8) * k), w * k, h * k)
             app.animate()
         c.on_top(draw)
+
+    def _gates(self, c, f, room, rx, ry, side, size):
+        """the room's doors, walls and floors that are open. rx, ry: where the room is on the panel, side: how large; size: its
+        picture's"""
+        sheet, n = self.app.atlas.gates, size // 64
+        for g in mapmaker.PLACES["gates"].get(str(room), ()) if sheet else ():
+            which, x, y, w, h, twin = g
+            if not (self.is_open(room, which) or twin and self.is_open(*twin)) or (room, which) not in sheet:
+                continue
+            px, py = sheet[room, which]
+            if "c" in f:                        # (only this cave's side of it)
+                own = [q for q in where.cells(f) if x <= q[0] < x + w and y <= q[1] < y + h]
+                if not own:
+                    continue
+                left, top = min(q[0] for q in own), min(q[1] for q in own)
+                w, h = max(q[0] for q in own) + 1 - left, max(q[1] for q in own) + 1 - top
+                px, py, x, y = px + left - x, py + top - y, left, top
+            a, b = round(rx + x * side / 64), round(ry + y * side / 64)
+            c.image("map.gates.%d" % size, (px * n, py * n, w * n, h * n), a, b, round(rx + (x + w) * side / 64) - a,
+                    round(ry + (y + h) * side / 64) - b, size != side)
+
+    def is_open(self, room, which):
+        """whether that one of PLACES["gates"] is: as the game has it now where they are, else as it was saved"""
+        r = self.app.room
+        now = r.gates if r else None
+        if now and now[0] == room:
+            if which < 8:
+                return bool(now[1] >> 15 - which & 1)
+            if which == mapmaker.FLOOR:
+                return now[2]
+        elif which == mapmaker.FLOOR:           # (the game mends it as they leave)
+            return False
+        saved = (r.items or {}).get("rooms", b"") if r else b""
+        bit = 15 - which if which < 8 else which - 8
+        return room * 2 + 1 < len(saved) and (which < 4 or which >= 8) and bool(struct.unpack_from("<H", saved, room * 2)[0] >> bit & 1)
 
     def _opened(self, c, f, room, rx, ry, side, size):
         """the room's chests that they have opened, as they stand there then. rx, ry: where the room is on the panel, side:

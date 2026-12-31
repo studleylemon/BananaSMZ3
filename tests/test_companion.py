@@ -6447,6 +6447,46 @@ class Eggs(unittest.TestCase):
             self.assertTrue(c.ops)
             self.assertFalse(m.draw(c, 10.01 + folk.LASTS[great]))
 
+    def test_doors_and_walls_open(self):
+        gates = mapmaker.PLACES["gates"]
+        sheet, high = mapmaker.gates()
+        taken = set()                                       # each has a place of its own in the picture
+        for r, those in gates.items():
+            for which, x, y, w, h, twin in those:
+                a, b = sheet[int(r), which]
+                cells = {(a + i, b + j) for i in range(w) for j in range(h)}
+                self.assertTrue(a + w <= 64 and b + h <= high and not cells & taken)
+                taken |= cells
+                if twin:                                    # and the same door from beside leads back
+                    self.assertIn([int(r), which], [g[5] for g in gates[str(twin[0])] if g[0] == twin[1]])
+        a, s, r = screen()
+        m, a.room = s.map, r
+        saved = bytearray(0x250)
+        a.room.items = {**(a.room.items or {}), "rooms": saved}
+        a.room.gates = None
+        self.assertFalse(m.is_open(0x3A, 0) or m.is_open(0x65, 16) or m.is_open(0x3A, 99))
+        struct.pack_into("<H", saved, 0x3A * 2, 0x8000)
+        struct.pack_into("<H", saved, 0x65 * 2, 0x0100)
+        self.assertTrue(m.is_open(0x3A, 0) and m.is_open(0x65, 16))
+        self.assertFalse(m.is_open(0x3A, 99) or m.is_open(0x3A, 1))
+        a.room.gates = 0x3A, 0x4000, True                   # where they are, the game says it itself: also what it shuts again
+        self.assertTrue(m.is_open(0x3A, 99) and m.is_open(0x3A, 1) and not m.is_open(0x3A, 0))
+
+    def test_the_game_tells_which_doors_are_open(self):
+        e, told = self.game(), {}
+        for at, v in ((0x10, 7), (0x11, 0), (0x1B, 1), (0xA0, 0x3A), (0x68D, 0xEF), (0x12000 + 23 * 64 + 15, 0x62)):
+            e.data[at] = v
+        ask = lambda: where.ask(e, game.GAME_FLAG, lambda side, world, more: told.update({side: more}))
+        ask()
+        self.assertEqual(told["d"], (0x3A, 0xEF00, False))
+        e.data[0x12000 + 23 * 64 + 15] = 0x20
+        ask()
+        self.assertEqual(told["d"], (0x3A, 0xEF00, True))
+        told.clear()
+        e.data[0x11] = 2                                    # (on the way through a door: as it was)
+        ask()
+        self.assertNotIn("d", told)
+
     def test_the_catfish(self):
         """his clock and what he does are the game's own, sixty steps a second, from a stone thrown to him"""
         told = lambda f: [(13,) + (

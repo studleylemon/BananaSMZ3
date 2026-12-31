@@ -106,6 +106,7 @@ You can use one pack for both games, or a different one for each. It needs a see
 - Pinch or use the slider to zoom Zelda's maps
 - Tap a bird on Zelda's map to fly there, once you have the flute and its bird (not in race seeds)
 - Warps to the Dark World are gray until you can reach them, and the mirror's portal shows where you left it
+- Doors, bombable walls and floors on the room maps are open or shut as they are in the game
 - The people of Hyrule stand and move on the room maps as they do in the game
 - Tap a room on Super Metroid's map to see its name
 - Out of Power Bombs, and no Bombs either? Get 5 more on the Items page, under Metroid (not in race seeds)

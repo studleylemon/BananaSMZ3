@@ -235,7 +235,7 @@ def read_items(mem, checks=None, saved=False):
     done |= {i for i, c in (checks or {}).items() if _z3_done(c, f0, f3c0, f410)}
     # the quarters of each room they have been in: 8 and 4 above, 2 and 1 below
     been = bytes(b & 15 for b in f0[:0x250:2])
-    return {"game": "z3" if in_z3 else "sm", "have": have, "done": done, "been": been,
+    return {"game": "z3" if in_z3 else "sm", "have": have, "done": done, "been": been, "rooms": bytes(f0[:0x250]),
             "out": not word(0x2C) and word(0x2E) > 0}           # (all their Power Bombs are used up)
 
 

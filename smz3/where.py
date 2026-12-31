@@ -16,6 +16,9 @@ HOLDS, WALKS = (0xE461, 0xE57B), (0xE4C1, 0xE559)       # where its script is me
 OVER, PICK = "Game over", "Choose where to start"
 CHOICE = 0x7E1CE8, 1               # which line the arrow is at, there: the house, the Sanctuary, the old man's cave on the mountain
 STARTS = (0, 139, 175), (0, 117, 67), (0, 104, 47), (1, 127.5, 102.5)       # those on the worlds, and the Pyramid, where nobody asks
+GATES = 0x7E068C, 2                 # which doors of the room are open
+# the floors that can be bombed: what the first tile of each does, by its room
+CRACKED = {int(r): (0x7F2000 + (g[2] + 1) * 64 + g[1] + 1, 1) for r, those in PLACES["gates"].items() for g in those if g[0] == 99}
 PORTAL = 0x7E1ABF, 0x31               # where the mirror let him out: x and y in dots, low and high bytes 16 apart; 0: nowhere
 LOADS = 5, 6, 8                     # the game's states on the way there
 BEGINS = ()                         # read()'s answer while the game brings them into the world, out of its menu or on their way
@@ -36,7 +39,7 @@ SPECIALS = 0x09, 0x0B               # the game's states out of doors; the second
 BLOCKS = {("in", "shuts"): 4 / 60, ("in", "opens"): 2 / 60, ("out", "shuts"): 3.8 / 60, ("out", "opens"): 4 / 60}
 ASKS = (0x7E0010, 0x92), (0x7E010C, 3), (0x7E0998, 2), (0x7E079B, 9), (0x7E0AF6, 6)        # all that read() reads
 MORE = (0x7EF3CA, 1), (0x7E0E18, 1), (0x7E078D, 2), bosses.ENEMY, bosses.BEATEN, bosses.SPRITES, \
-    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE, SHAKES, bosses.ACROSS, hands.FROZEN, folk.HEALS, CHOICE, PORTAL                   # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
+    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE, SHAKES, bosses.ACROSS, hands.FROZEN, folk.HEALS, CHOICE, PORTAL, GATES            # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
 # bosses, how far the map is on which the flute's bird is told where to; whether the room is a dark one, how many torches burn
 # there, the lamp; whether the Glass Tunnel is broken; how wide the circle around Link is; how far the ground shakes
 
@@ -49,7 +52,7 @@ def ask(emu, flag, tell=None):
     tell: hears it too, before anybody is in sight there, and which of Zelda's worlds is about: tell("z", 1, whether
     they are in the Dark World, or None); tell("s", None, the room they leave by its elevator, or the door they
     are in, as zebes.RIDES has them, or None); before that tell("b", None, whether a boss keeps them waiting);
-    tell("f", None, whether the flute's bird is on its way to where they chose); tell("p", None, one of STARTS as they choose it, until they are there); tell("m", None, where on the Light World the mirror's portal is, or None); tell("c", None, the catfish as pond.Pond.step() takes it); tell("n", None, whether any of folk.KINDS is
+    tell("f", None, whether the flute's bird is on its way to where they chose); tell("p", None, one of STARTS as they choose it, until they are there); tell("m", None, where on the Light World the mirror's portal is, or None); tell("d", None, (the room, which of its doors are open, whether its floor is bombed)); tell("c", None, the catfish as pond.Pond.step() takes it); tell("n", None, whether any of folk.KINDS is
     there); tell("h", None, (how much of Link's hearts is still to fill, how many fairies there are, whether the great one is,
     whether he is dying)); tell("y", None, whether it would come if
     it was called now); tell("g", None, glass.look()); and
@@ -86,6 +89,12 @@ def ask(emu, flag, tell=None):
             x, y = q[0] | q[0x10] << 8, q[0x20] | q[0x30] << 8
             tell("m", None, (x / 16 + .5, y / 16 + 1) if x and y and max(x, y) < 0x1000 and not game[0] and not dark & 0x40 and
                  b[0] >= 7 else None)
+        if game[0]:
+            tell("d", None, None)
+        elif b[0] == 7 and not b[1] and b[0x0B]:            # (else a door may be about to open, or they about to leave)
+            room = b[0x90] | b[0x91] << 8
+            at = CRACKED.get(room)
+            tell("d", None, (room, struct.unpack("<H", got[GATES])[0], bool(at) and emu.read(*at) != b"\x62"))
         things = got[bosses.SPRITES]
         tell("c", None, [(i, things[i], things[0x40 + i], things[0x70 + i]) for i in range(16) if things[0x50 + i] and
                          things[0xA0 + i] == pond.KIND] if not game[0] and (b[0] == 9 and not b[1] or b[0] == 0x0E) and not b[0x0B] and

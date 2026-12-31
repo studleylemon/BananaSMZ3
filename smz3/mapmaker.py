@@ -21,6 +21,7 @@ VERSION = "3"               # of the pictures: a folder of its own for each
 SIZES = (384, 192, 128, 64)     # a room's pictures: 6, 3, 2 and 1 pixels a tile
 WORLD = "world-5"           # the maps' file, and another number whenever something is added to it
 OPENED = "chests-1"          # the opened chests' file
+GATES, FLOOR = "gates-1", 99  # the opened doors' and walls'; and which of PLACES["gates"] is a floor that can be bombed
 MENUS = "menus-3"           # the item screens' file; another number whenever menus.py lays them out anew
 with open(os.path.join(ui.HERE, "data", "places.json"), encoding="utf-8") as _f:
     PLACES = json.load(_f)
@@ -334,16 +335,26 @@ _SIX = [(b + i, p, b + j, q) for b in (0, 4) for i, p, j, q in _FOUR]
 
 class Rooms:
     LOAD, TILES, COLORS, UNPACK, FLOOR = 0x01873A, 0x00E1DB, 0x1BEE74, 0x00E7DE, 0x018A44
+    DOORS = 0x1AC8F, 0x1B0F3, 0x1B181     # where it looks which doors are open
     MOVING, SETS = 0x00D377, 0x1002E     # water and the like: their tiles are loaded apart; which ones, by $0AA1
 
     def __init__(self, z3):
         self.z3 = z3
         self.vram = {}          # a tile set in the video memory, by the numbers of its two parts
 
-    def load(self, room, main):
-        """The game's own routine lays the room's tiles out in $7E2000 (above) and $7E4000"""
+    def load(self, room, main, doors=None, flags=0):
+        """The game's own routine lays the room's tiles out in $7E2000 (above) and $7E4000. doors: which are open, as $068C has
+        them; flags: what the save says of the room"""
         c = Cpu(self.z3)
         w = c.w
+        struct.pack_into("<H", w, 0xF000 + room * 2, flags)
+        if doors is not None:
+            def opens(c):
+                struct.pack_into("<H", c.w, 0x68C, doors)
+                struct.pack_into("<H", c.w, 0x400, doors & 0xF000)
+                return False
+            for at in self.DOORS:
+                c.hooks[at] = opens
         w[0xF940:0xFE00] = b"\xff" * (0xFE00 - 0xF940)          # no torches or blocks moved so far
         x, y = (room & 15) * 512, (room >> 4) * 512
         for at, v in ((0xA0, room), (0x110, room * 3), (0x48E, room), (0xE2, x), (0xE0, x), (0xE8, y), (0xE6, y),
@@ -370,13 +381,22 @@ class Rooms:
 
     def draw(self, room, main):
         """-> {384: RGBA, 192: ..., 128: ..., 64: ...}, transparent outside the walls"""
-        c = self.load(room, main)
+        cells, small = self.painter(self.load(room, main), room, main)
+        rows = [[], [], [], []]
+        for y in range(64):
+            line = [small(x, y) or cells for x in range(64)]
+            for k, n in enumerate((6, 3, 2, 1)):
+                rows[k] += [b"".join([s[k][j] for s in line]) for j in range(n)]
+        return {n: b"".join(r) for n, r in zip(SIZES, rows)}
+
+    def painter(self, c, room, main):
+        """c: load() -> a clear tile's pictures, and small(x, y): a tile's, or None outside the walls"""
         w, vram, out = c.w, self._tiles(c, main), mask(room)
         c.p, c.db = M | X | I, 0x1B
         c.call(self.COLORS)
         colors = [tuple(_rgb(v)) for v in struct.unpack_from("<256H", w, 0xC300)]
         up, low = struct.unpack_from("<4096H", w, 0x2000), struct.unpack_from("<4096H", w, 0x4000)
-        tiles, cells = {}, {None: [[bytes(n * 4)] * n for n in (6, 3, 2, 1)]}
+        tiles, cells = {}, {}
 
         def tile(t):
             """64 colours, None where it is clear"""
@@ -386,18 +406,59 @@ class Rooms:
                 rows = rows[::-1] if t >> 15 else rows
                 tiles[t] = [colors[q + v] if v else None for r in rows for v in (r[::-1] if t >> 14 & 1 else r)]
             return tiles[t]
-        rows = [[], [], [], []]
-        for y in range(64):
-            line = []
-            for x in range(64):
-                i = y * 64 + x
-                key = None if is_out(out, x, y) else (up[i], low[i])
-                if key not in cells:
-                    cells[key] = _small([a or b or (0, 0, 0) for a, b in zip(tile(key[0]), tile(key[1]))])
-                line.append(cells[key])
-            for k, n in enumerate((6, 3, 2, 1)):
-                rows[k] += [b"".join([s[k][j] for s in line]) for j in range(n)]
-        return {n: b"".join(r) for n, r in zip(SIZES, rows)}
+
+        def small(x, y):
+            if is_out(out, x, y):
+                return None
+            key = up[y * 64 + x], low[y * 64 + x]
+            if key not in cells:
+                cells[key] = _small([a or b or (0, 0, 0) for a, b in zip(tile(key[0]), tile(key[1]))])
+            return cells[key]
+        return [[bytes(n * 4)] * n for n in (6, 3, 2, 1)], small
+
+
+def gates():
+    """where the picture of each of PLACES["gates"] lies in gates_open()'s, 64 tiles wide -> {(room, which): (x, y)}, how high"""
+    at, x, y, high = {}, 0, 0, 0
+    every = [(g[4], int(r), g[0], g[3]) for r, those in PLACES["gates"].items() for g in those]
+    for h, r, which, w in sorted(every):
+        if x + w > 64:
+            x, y, high = 0, y + high, 0
+        at[r, which] = x, y
+        x, high = x + w, h
+    return at, y + high
+
+
+def gates_open(z3):
+    """the doors, walls and floors of the rooms as they are once opened, clear where nothing changes -> as opened()"""
+    rooms, (at, high) = Rooms(z3), gates()
+    sheet = {n: bytearray(high * n * n // 64 * 4) for n in SIZES}
+    first = lambda c: (struct.unpack_from("<4096H", c.w, 0x2000), struct.unpack_from("<4096H", c.w, 0x4000))
+    attic = next((int(r), g) for r, those in PLACES["gates"].items() for g in those if (g[0], g[3], g[4]) == (16, 4, 4))
+    hole = [t[0] for t in (first(rooms.load(attic[0], PLACES["main"][attic[0]], flags=1 << 8)),)][0]
+    for r, those in PLACES["gates"].items():
+        r = int(r)
+        main = PLACES["main"][r]
+        was = first(rooms.load(r, main))
+        c = rooms.load(r, main, 0xFFFF, sum(1 << g[0] - 8 for g in those if 8 <= g[0] < FLOOR))
+        for g in those:
+            if g[0] == FLOOR:                   # (every such hole is the same one)
+                for k in range(16):
+                    t = hole[(attic[1][2] + k // 4) * 64 + attic[1][1] + k % 4]
+                    struct.pack_into("<H", c.w, 0x2000 + ((g[2] + k // 4) * 64 + g[1] + k % 4) * 2, t)
+        now, (_, small) = first(c), rooms.painter(c, r, main)
+        for which, x, y, w, h, _ in those:
+            a, b = at[r, which]
+            for i in range(w * h):
+                p, q = x + i % w, y + i // w
+                n = q * 64 + p
+                s = small(p, q) if (was[0][n], was[1][n]) != (now[0][n], now[1][n]) else None
+                for k, size in enumerate(SIZES if s else ()):
+                    t = size // 64
+                    for j in range(t):
+                        to = (((b + i // w) * t + j) * size + (a + i % w) * t) * 4
+                        sheet[size][to:to + t * 4] = s[k][j]
+    return {str(n): (n, high * n // 64, bytes(px)) for n, px in sheet.items()}
 
 
 def opened(z3):
@@ -554,10 +615,11 @@ def main(where, z3_path, z3_member, sm_path, sm_member):
     except (OSError, RuntimeError, IndexError, ValueError, KeyError, struct.error) as e:
         say("no foes", e)
     rooms, todo, first, buf = Rooms(z3), order(), [], b""
+    gated = False                               # (the opened doors come last: they take as long as many rooms)
     failed = set()
     while True:
         idle = not first and not todo
-        while select.select([0], [], [], None if idle else 0)[0]:
+        while select.select([0], [], [], None if idle and gated else 0)[0]:
             d = os.read(0, 4096)
             if not d:
                 return
@@ -568,6 +630,15 @@ def main(where, z3_path, z3_member, sm_path, sm_member):
                     first.remove(r)
                 first.insert(0, r)
             idle = not first and not todo
+        if idle:
+            gated, path = True, os.path.join(where, GATES)
+            try:
+                if not os.path.exists(path):
+                    _keep(path, gates_open(z3))
+                say("gates")
+            except (OSError, RuntimeError, IndexError, ValueError, KeyError, struct.error, StopIteration) as e:
+                say("no gates", e)
+            continue
         news = bool(first)                      # (nobody waits for what was there before: that isn't told of)
         r = first.pop(0) if first else todo.pop(0)
         if r in failed or not 0 <= r < len(PLACES["main"]):
