@@ -693,9 +693,13 @@ class MapView:
                 c.plate(bx, y, wide - 5, 38, INK if down else c.th.raised if left else c.th.panel,
                         INK if down else GOLD if at else None)
                 ink = BLACK if down else INK if left else DIM
-                c.mid(bx + 10, y, 38, name, 14, ink, int(bool(left)), "l", wide - (58 if left else 62))
-                c.mid(bx + wide - 14, y, 38, "%d now" % can if can else "%d left" % left if left else "Done", 12,
-                      ink if down else NOW if can else DIM if show or not left else GOLD, 0, "r")
+                t = "Done" if not left else "%d reachable" % can if show else "%d left" % left
+                bold, room = int(bool(left)), wide - 32 - ui.width(t, 12)
+                size = next((n for n in (14, 13) if ui.width(name, n, bold) <= room), 12)
+                lines = [name] if size > 12 else ui.wrap(name, 12, bold, room)[:2]      # (a long one in two lines)
+                for n, line in enumerate(lines):
+                    c.mid(bx + 10, y + 4 + n * 15 if lines[1:] else y, 15 if lines[1:] else 38, line, size, ink, bold, "l", room)
+                c.mid(bx + wide - 14, y, 38, t, 12, ink if down else NOW if can else DIM if show or not left else GOLD, 0, "r")
                 c.hit(k, bx, y, wide - 5, 38, lambda n=name, z=z: self.choose(n, z))
                 c.ring(k, bx, y, wide - 5, 38)
         self.app.screen.list(c, "places", top + 47, h - 55, (len(all_) + 2) // 3, 42, draw, 20, 604)
@@ -712,7 +716,7 @@ class MapView:
                     INK if down else GOLD if here else c.th.lit if i == self.area else None)
             ink = BLACK if down else INK if left else DIM
             c.mid(x + 16, y + 9, 28, name, 18, ink, 1)
-            c.mid(x + 16, y + 38, 24, "%d now, %d left" % (can, left) if can else "%d left" % left if left else
+            c.mid(x + 16, y + 38, 24, "%d reachable" % can if show and left else "%d left" % left if left else
                   "All found" if n else "No items here", 15,
                   ink if down else NOW if can else DIM if show or not left else GOLD)
             if n:

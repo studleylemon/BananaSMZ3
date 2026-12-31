@@ -4758,6 +4758,17 @@ class Play(unittest.TestCase):
         count = lambda q: m.count(q[3], q[4], False)
         self.assertEqual(count(z["Pegasus Rocks"]), "Pegasus Rocks: reachable now")
         self.assertEqual(count(z["King's Tomb"]), "King's Tomb: not reachable yet")
+        for view, of in (("z", "group"), ("s", "area")):        # the list of places: so many in reach there, else so many left
+            m.game(view)
+            for on in (mapview.CAN, 0, 1, 2, mapview.OPEN):
+                a.settings["map_show"], m.picking, a.dirty = on, True, True
+                m.group = 1
+                a.tick(0)
+                t = [w for w in words(a) if w.split(" ")[0].isdigit()]
+                self.assertEqual((any("reachable" in w for w in t), any(w.endswith(" left") for w in t)),
+                                 (on == mapview.CAN, on != mapview.CAN), (view, on, t))
+        m.game("z")
+        a.settings["map_show"] = mapview.CAN
         room.reach = room.reach[0], {276}
         self.assertEqual(count(z["King's Tomb"]), "King's Tomb: reachable once you beat a boss")
         for zoom in (False, True):                              # and the colours are there
