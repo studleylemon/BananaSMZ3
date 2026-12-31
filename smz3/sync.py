@@ -117,6 +117,7 @@ class Room:
         self.people = None                  # folk.Folk, once the game's file is read
         self.meets = False                  # somebody is in the room
         self.hearts, self.healed = None, None       # as where.ask() tells it; the fairy that healed them, and when
+        self.fish = None                    # the catfish, as where.ask() tells it
         self.portal = None                  # where the mirror's portal is on the Light World
         self.starts = None                  # where they are about to begin in Zelda: (world, x, y), one of where.STARTS
         self.hand = None                    # what Link is to hold once they are back in Zelda: (item, emu.loads as it was told)
@@ -434,7 +435,7 @@ class Room:
         self.resting = self.crossing = self.about = self.place = self.ride = self.leapt = None
         self.leap, self.menu_at, self.idles, self.entered = False, None, False, 0
         self.flies = self.calls = self.meets = False
-        self.hearts = self.healed = self.starts = self.portal = None
+        self.hearts = self.healed = self.starts = self.portal = self.fish = None
         self.hand = None
         self.game_error = ""
         self.trouble_at = 0.0
@@ -730,6 +731,9 @@ class Room:
             return
         if side == "n":
             self.meets = more
+            return
+        if side == "c":
+            self.fish = more
             return
         if side == "m":
             if more != self.portal:

@@ -13,7 +13,7 @@ import zlib
 
 from . import emu as emu_mod
 from . import (
-    battery, bird, border, camp, credits, fanfare, finale, foes, folk, game, glass, hands, hints, hotkeys, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, prizes, qr, rest,
+    battery, bird, border, camp, credits, fanfare, finale, foes, folk, game, glass, hands, hints, hotkeys, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, pond, prizes, qr, rest,
     rom, route, summary, sync, title, tour, ui, voyage, where)
 from .ui import (BLACK, BLUE, BOTH, DARK, DIM, FAINT, GOLD, GREEN, H, INK, LINE, METROID, ORANGE, PANEL, RAISED, RED,
                  W, ZELDA)
@@ -88,6 +88,9 @@ class App:
         self.feat = None                    # foes.Feat: what they won, all over the panel
         self.ported = None                  # the room whose game the mirror's portal was drawn from
         self.magic = []                     # folk.Magic, as fairies heal Link
+        self.pond = None                    # pond.Pond: they are by the catfish
+        self.fished = False                 # he was there, and swam away
+        self.angled = None                  # the room whose game he was drawn from
         self.camp = None                    # camp.Camp: they are under the bridge, or on the way there
         self.credited = 0.0                 # until when a prize in Metroid is the last boss's, which was told already
         self.flying = False                 # the bird was called, and hasn't set out with them yet
@@ -395,6 +398,7 @@ class App:
         self._pane(now, r)
         self._foes(now, r)
         self._camp(now, r)
+        self._pond(now, r)
         self._heal(now, r)
         if r and r.portal and r.people and self.game_up and self.ported is not r:
             self.make_portal(r)
@@ -486,6 +490,30 @@ class App:
         if won and not metroid and name is None and up.side == "s":
             self.feat.metroid = True
         up.fallen, self.dirty = None, True
+
+    def _pond(self, now, r):
+        """the catfish in his pond, over the lower part of the map"""
+        fish = r.fish if r and self.game_up and self.settings["voyage"] else None
+        if fish is None or any(f[1] == 1 and f[3] for f in fish):       # (or an earlier moment was loaded)
+            self.fished = False
+        p = r.where if fish is not None else None
+        far = math.dist(pond.SPOT, (p["x"], p["y"])) if p and "w" in p else 99
+        if not self.pond:
+            if not fish or self.fished or fish[0][1] > 3 or far > pond.NEAR[0] or not r.people or self.camp or \
+                    not isinstance(self.screen, RoomScreen):
+                return
+            if self.angled is not r:
+                self.angled = r
+                self.work(lambda: r.people.look_at(self.emu, pond.picture),
+                          lambda pic: self.backend.image("catfish", *pic, bottom=True),
+                          lambda text: print("pond:", text, flush=True))
+            if not self.backend.has_image("catfish"):
+                return
+            self.pond, self.dirty = pond.Pond(now), True
+        self.pond.step(now, far <= pond.NEAR[1], fish)
+        if self.pond.over or not self.game_up:
+            self.fished = self.pond.gone is not None        # (not again for what he threw)
+            self.pond, self.dirty = None, True
 
     def make_portal(self, room):
         """the pictures of the mirror's portal, as it first shows"""
@@ -3039,6 +3067,17 @@ class RoomScreen(Screen):
             c.on_top(lambda c: self.draw_other(c, x, 98))
             c.hit("other", x, 98, 52, 48, m.turn_world)
             self.draw_close(c, x, 150, had[1])
+        if a.pond and not scene and not m.picking and not m.choosing:
+            for z, k in zip((c.hits, c.pans), had):
+                del z[k:]
+
+            def water(c):
+                if a.pond:
+                    a.pond.draw(c, box, a.now)
+                    a.animate(rush=True)
+            c.clip(0, 0, W, box[1] + box[3])        # (he leaps out over all that is above)
+            c.on_top(water)
+            c.unclip()
         veiled = rests and not self.lifted and not m.picking and not m.choosing
         self.rest.turn((rests, "r" if rests == where.OVER else "g", "Tap to look at the map", True) if veiled else None,
                        time.monotonic() - max(self.room.rests_at, self.lifted_at) < 1)

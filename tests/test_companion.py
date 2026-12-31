@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from smz3 import (  # noqa: E402
     app, battery, bird, border, bosses, camp, credits, device, emu, ending, fanfare, finale, foes, folk, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
-    players, prizes, rest, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
+    players, pond, prizes, rest, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
 
 PLAYS = int(os.environ.get("SMZ3_PLAYS", 7))        # what the random player's dice begin with
 SOAK = float(sys.argv.pop(1)) if len(sys.argv) > 1 and sys.argv[1].replace(".", "").isdigit() else 20
@@ -6446,6 +6446,58 @@ class Eggs(unittest.TestCase):
             self.assertTrue(all(m.draw(c, 10 + k / 10) for k in range(int(folk.LASTS[great] * 10))))
             self.assertTrue(c.ops)
             self.assertFalse(m.draw(c, 10.01 + folk.LASTS[great]))
+
+    def test_the_catfish(self):
+        """his clock and what he does are the game's own, sixty steps a second, from a stone thrown to him"""
+        told = lambda f: [(13,) + (
+            (0, 0, 0) if f < 15 else (1, 0, 270 - f) if f < 270 else (2, 2, 255 - f + 270) if f < 320 else
+            (3, 7, 255 - f + 320) if f < 416 else (3, 7, 575 - f))] if f < 575 else [(15, 1, 0, 0)]
+        p, c, at, faces = pond.Pond(0, 1), ui.Canvas(), {}, set()
+        box = (12, 92, 616, 264)
+        for f in range(900):
+            now = 1 + f / 60
+            p.step(now, True, told(f))
+            if p.over:
+                break
+            x, y, face = p._place(now, p.level(now, box)[1], 356)
+            at[f] = y
+            if face:
+                faces.add(f)
+            p.draw(c, box, now)
+        water = 92 + round(264 * .42)
+        self.assertTrue(all(at[f] > water for f in range(60, 255)))         # he swims, and leaps as he does in the game
+        self.assertLess(min(at[f] for f in range(270, 318)), 92)
+        self.assertGreater(at[365], water + 40)                             # he dips under once more
+        self.assertTrue(set(range(430, 560)) <= faces and not faces & set(range(0, 414)))
+        self.assertTrue(p.over and p.gone and f < 800)                      # and is gone, with the water
+        still = pond.Pond(0, 1)                                             # paused in the air: there he stays
+        for now in (1, 5):
+            still.step(now, True, [(13, 2, 3, 230)])
+            self.assertAlmostEqual(still._place(now, 200, 356)[1], still._place(1, 200, 356)[1] if now == 1 else y0)
+            y0 = still._place(now, 200, 356)[1]
+        still.step(6, True, [(13, 3, 7, 100)])
+        still.step(7, True, [(13, 1, 0, 200)])                              # an earlier moment is loaded
+        self.assertEqual((still.does, still.gone), (1, None))
+        still.step(8, True, None)
+        still.step(9, True, None)
+        self.assertTrue(still.over)
+
+    def test_the_catfish_over_the_map(self):
+        a, s, r = screen()
+        r.people = types.SimpleNamespace(look_at=lambda e, make: (1, 1, bytes(4)), rows={})
+        r.where = {"g": "z", "w": 1, "x": pond.SPOT[0] + 2, "y": pond.SPOT[1]}
+        r.fish = [(13, 0, 0, 0)]
+        for on in (False, True):
+            a.settings["voyage"] = on
+            until = time.monotonic() + (3 if on else .1)
+            while not a.pond and time.monotonic() < until:
+                a._pond(time.monotonic(), r)
+                a.tick(.01)
+            self.assertEqual(bool(a.pond), on)
+        r.fish = None
+        a._pond(a.pond.since + 1, r)
+        a._pond(a.pond.since + 3, r)
+        self.assertIsNone(a.pond)
 
     def test_where_they_may_start(self):
         e, told = self.game(), {}

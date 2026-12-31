@@ -178,6 +178,10 @@ class Folk:
                         out[at:at + 4] = c
         return w, h, bytes(out)
 
+    def look_at(self, emu, make):
+        """make(the game's tiles, the colours they have now)"""
+        return make(self.tiles, emu.read_all([COLORS])[COLORS])
+
     def fairies(self, emu):
         """what Magic shows, in the colours they have now -> (w, h, RGBA)"""
         got = emu.read_all([COLORS])

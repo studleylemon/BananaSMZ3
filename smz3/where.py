@@ -4,7 +4,7 @@ import json
 import os
 import struct
 
-from . import bosses, ending, folk, glass, hands
+from . import bosses, ending, folk, glass, hands, pond
 from .mapmaker import PLACES, mask
 
 SPECIAL = {0x80: (0, 10, 12)}       # the grove of the Master Sword; the others lie by the waterfall
@@ -49,7 +49,7 @@ def ask(emu, flag, tell=None):
     tell: hears it too, before anybody is in sight there, and which of Zelda's worlds is about: tell("z", 1, whether
     they are in the Dark World, or None); tell("s", None, the room they leave by its elevator, or the door they
     are in, as zebes.RIDES has them, or None); before that tell("b", None, whether a boss keeps them waiting);
-    tell("f", None, whether the flute's bird is on its way to where they chose); tell("p", None, one of STARTS as they choose it, until they are there); tell("m", None, where on the Light World the mirror's portal is, or None); tell("n", None, whether any of folk.KINDS is
+    tell("f", None, whether the flute's bird is on its way to where they chose); tell("p", None, one of STARTS as they choose it, until they are there); tell("m", None, where on the Light World the mirror's portal is, or None); tell("c", None, the catfish as pond.Pond.step() takes it); tell("n", None, whether any of folk.KINDS is
     there); tell("h", None, (how much of Link's hearts is still to fill, how many fairies there are, whether the great one is,
     whether he is dying)); tell("y", None, whether it would come if
     it was called now); tell("g", None, glass.look()); and
@@ -86,6 +86,10 @@ def ask(emu, flag, tell=None):
             x, y = q[0] | q[0x10] << 8, q[0x20] | q[0x30] << 8
             tell("m", None, (x / 16 + .5, y / 16 + 1) if x and y and max(x, y) < 0x1000 and not game[0] and not dark & 0x40 and
                  b[0] >= 7 else None)
+        things = got[bosses.SPRITES]
+        tell("c", None, [(i, things[i], things[0x40 + i], things[0x70 + i]) for i in range(16) if things[0x50 + i] and
+                         things[0xA0 + i] == pond.KIND] if not game[0] and (b[0] == 9 and not b[1] or b[0] == 0x0E) and not b[0x0B] and
+             b[0x7A] == pond.AREA else None)
         tell("n", None, any(k in folk.KINDS for k in alive))
         tell("h", None, None if game[0] else (got[folk.HEALS][0], alive.count(folk.FAIRY), folk.QUEEN in alive, b[0] == 0x12))
         tell("y", None, not game[0] and hands.comes(b, got[hands.FROZEN][0]))
