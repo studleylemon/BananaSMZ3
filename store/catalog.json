@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.9.3/BananaSMZ3-2.9.3.zip",
-    "version": "2.9.3",
-    "sha256": "bad74f16db729c676d80ddc8fd90ee78d344065edc937fa207eb0e06406242a7",
-    "size": 4677002,
-    "notes": "**New**\n- The popup for a new item writes its name in the lettering of its own game, Zelda or Metroid.\n- The World map button in the Zelda location list now stands out from the lists beside it."
+    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.9.4/BananaSMZ3-2.9.4.zip",
+    "version": "2.9.4",
+    "sha256": "bb3bacc4a9986917368f0a1a1535b8f9d6c698ecd4570ff4f30cecdea2a2372a",
+    "size": 4677398,
+    "notes": "**New**\n- Zelda's list of places opens on the world or dungeon you're in. The dungeons now come last.\n- The floors of a dungeon or cave have a new look, and the zoomed map continues behind them.\n- Hints are found faster.\n\n**Fixed**\n- The list of all of Zelda's places is now called \"Hyrule\" instead of \"World map\"."
    },
    "package": {
     "root": "bananasmz3",
