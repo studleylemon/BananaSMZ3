@@ -57,9 +57,6 @@ def ids_in(place):
     return [i for f in where.floors(place) for q in f["i"] for i in q[3]]
 
 
-STRIP = "#000000"          # behind the floors of a place: none of the map's own greens
-
-
 class Atlas:
     """The map maker, and the pictures it made"""
     def __init__(self, app):
@@ -1893,7 +1890,7 @@ class MapView:
     def _fit(self, f, bar, h, zoom):
         """how a floor lies in the box, beside the bar with the floors -> (left, width, pixels a room and a tile, the
         size of the pictures it takes, the tiles of a cave)"""
-        x = max(4, self.box_x) + 56 if bar else self.box_x
+        x = max(4, self.box_x) + 60 if bar and not zoom else self.box_x
         w = self.box_x + self.box_w - x
         fit = min((w - 8) / f["b"][2], (h - 8) / f["b"][3])
         # a small place fills the box too, but for a rim that the buttons on its doors need
@@ -1952,19 +1949,28 @@ class MapView:
             c.on_top(say)
         c.unclip()
         if bar:
-            each = min(40, (h - 4) / len(floors))
-            c.rect(edge, top - 2, 56, h + 6, STRIP, 6)         # from top to bottom: the map begins where it ends
-            edge += 4
-            for i, g in enumerate(floors):
-                y, on = top + h - (i + 1) * each, i == self.floor
-                inside = [n for q in g["i"] for n in q[3]]
-                left = any(n not in self.done for n in inside)
+            each = min(40, (h - 8) // len(floors))
+            low = top + h - 4
+            for i in range(len(floors)):
+                c.hit("floor:%d" % i, edge, low - (i + 1) * each, 56, each, lambda i=i: self.pick_floor(i))
+            c.on_top(lambda c: self._floors(c, floors, edge, low, each))
+
+    def _floors(self, c, floors, x, low, each):
+        """a tower with a place's floors, over the map: that one goes on beneath it"""
+        tall = each * len(floors)
+        c.rect(x - 2, low - tall - 5, 60, tall + 10, BLACK, 8)
+        c.plate(x, low - tall - 3, 56, tall + 6, c.th.raised, c.th.edge)
+        for i, g in enumerate(floors):
+            y, k = low - (i + 1) * each, "floor:%d" % i
+            inside = [n for q in g["i"] for n in q[3]]
+            left = any(n not in self.done for n in inside)
+            fill = INK if c.pressed == k else c.th.lit if i == self.floor else None
+            if fill:
+                c.rect(x + 3, y + 1, 50, each - 2, fill, 4)
+            elif i and i - 1 != self.floor:
+                c.rect(x + 8, y + each, 40, 1, c.th.edge)
+            c.mid(x + (22 if left else 28), y, each, g["l"], 12 if len(g["l"]) > 3 else 14, BLACK if fill else INK,
+                  int(i == self.floor), "c")
+            if left:
                 can = self.show_now == CAN and self.can(inside)
-                k = "floor:%d" % i
-                fill = INK if c.pressed == k else c.th.lit if on else RAISED
-                ink = INK if fill == RAISED else BLACK
-                c.plate(edge, y + 1, 48, each - 2, None if fill == RAISED else fill, None if fill == RAISED else fill)
-                c.mid(edge + (18 if left else 24), y, each, g["l"], 12 if len(g["l"]) > 3 else 14, ink, int(on), "c")
-                if left:
-                    c.rect(edge + 37, y + each / 2 - 3, 7, 7, BLACK if fill != RAISED else NOW if can else GOLD, 2)
-                c.hit(k, edge, y, 48, each, lambda i=i: self.pick_floor(i))
+                c.rect(x + 41, y + each / 2 - 3, 7, 7, BLACK if fill else NOW if can else GOLD, 2)

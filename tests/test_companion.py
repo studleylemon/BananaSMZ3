@@ -2421,9 +2421,13 @@ class Play(unittest.TestCase):
         self.assertEqual((m.follow, m.view, m.inside, m.floor), (True, "z", "Eastern Palace", 0))
         tap(a, "floor:1")
         self.assertEqual((m.follow, m.floor), (False, 1))
-        strip = next(o for o in a.canvas.ops if o[0] == "r" and o[1] == 12 and o[3] == 56)     # the floors' own, all the way down
-        self.assertTrue(strip[2] <= m.box_y - m.box_h / 2 and strip[2] + strip[4] >= m.box_y + m.box_h / 2, strip)
-        self.assertEqual(m._fit(where.floors("Eastern Palace")[1], True, m.box_h, True)[0], strip[1] + strip[3])     # its border stays whole
+        m.set_zoom(True)
+        a.tick(0)
+        self.assertEqual(m._fit(where.floors("Eastern Palace")[1], True, m.box_h, True)[0], m.box_x)    # closer, the map goes on
+        tap(a, "floor:0")                           # beneath the floors, which still take the taps
+        self.assertEqual((m.follow, m.floor), (False, 0))
+        m.set_zoom(False)
+        a.tick(0)
         tap(a, "leave")
         self.assertIsNone(m.inside)
         self.assertEqual(m.outdoors()[1:], (111, 100))
@@ -4137,6 +4141,9 @@ class Play(unittest.TestCase):
         wait(lambda: "9" * 32 not in a.store.games)
         a.delete_game("9" * 32, True)
         a.restore_game("9" * 32, None, lambda: None)
+        for t in threading.enumerate():             # (it may still be written)
+            if t.daemon and t is not threading.current_thread():
+                t.join(1)
         shutil.rmtree(a.store.game_folder("9" * 32))
         a.store.binned = None
         # a card that is full: nothing is lost
