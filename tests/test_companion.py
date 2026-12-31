@@ -5884,8 +5884,16 @@ class Route(unittest.TestCase):
             return {p[0] for p, _ in m.paths[3]}
         for at in ((124, 8), (123, 24), (101, 26), (88, 27), (88, 35), (73, 26), (56, 28), (41, 28), (27, 27), (14, 34), (8, 36), (5, 35)):
             self.assertEqual(rooms(*at), {0x93FE}, at)
-        for at in ((5, 71), (60, 71), (120, 71), (40, 40), (90, 56)):
+        sea = (5, 71), (20, 60), (30, 48), (45, 50), (60, 60), (60, 71), (60, 89), (120, 71), (90, 56)
+        for at in sea:
             self.assertNotEqual(rooms(*at), {0x93FE}, at)
+        self.assertEqual(rooms(40, 40), {0x93FE})               # by the door to the Bowling Alley's path: the tunnel, up
+        # no way from the sea to that door: to the Gravity Suit it is through the ship and out at its top
+        m.going = (135,)
+        for at in sea:
+            way = rooms(*at)
+            self.assertTrue({0xCA08, 0xCA52, 0xC98E, 0xCE40} <= way and 0x9461 not in way, (at, way))
+        self.assertNotIn(0xCA08, rooms(56, 28))
 
     def test_what_is_chosen_stays_in_the_status_line(self):
         a, r, room = screen()

@@ -16,9 +16,10 @@ WAYS = {
                              "20": _WALL}),
     0x92B3: ("0 | 1", {"01": ("Gauntlet and Energy >= 1", "Gauntlet"), "10": "BombWalls"}),
     0x92FD: ("0 | 1 2 4 6 | 3 | 5", {"01": _WALL, "10": _WALL, "12": "Morph", "21": "Morph", "13": "Morph", "31": "Morph"}),
-    0x93FE: ("0 1 2 5 | 3 i2 | 4 | i1 | i3", {
-        "03": "Morph", "30": "True", "12": "True", "10": "Morph or Super", "14": "Morph and Super",
-        "21": "True", "40": "True"}),
+    # (the door to the Bowling Alley's path is under the upper floor: a tunnel from there, and no way from the sea)
+    0x93FE: ("0 1 5 | 3 i2 | 4 | i1 | i3 | 2", {
+        "03": "Morph", "30": "True", "12": "True", "10": "Morph and Super", "14": "Passages and Super", "15": "Morph",
+        "51": "Morph", "21": "True", "40": "True"}),
     0x957D: ("0 | 1", {"01": "Morph", "10": "Morph"}),
     0x94FD: ("0 | 1", {"01": _SEA, "10": _SEA}),
     0x95FF: ("0 i4 | 1", {"01": ("SpeedBooster or Grapple or SpaceJump or Gravity and (Ibj or HiJump)", "True"),
@@ -199,8 +200,9 @@ DEAD = {0xC98E, 0xCAAE, 0xCAF6, 0xCC27, 0xCDA8, 0xCDF1, 0xCE40, 0xCE8A, 0xCCCB} 
 # rooms where one can be near a door and still not have got to it, over the water or past the wall of blocks: room ->
 # (that door, the point one is still by, and where one has got there: from x, y to x, y, in squares, the first's middle at 0)
 SHORT = {0x95FF: ("1", "0", 1.1, -1, 2, .15), 0x91F8: ("2", "0", -1, 1.5, 1.5, 2.6)}
-# rooms where the nearest door can be one beneath the floor: room -> (a point one walks to from there, from x, y to x, y)
-ABOVE = {0x93FE: (("3", -1, -1, 1.38, 1.85), ("3", 1.38, -1, 4.7, 1.7), ("3", 4.7, -1, 5.5, 1.85), ("3", 5.5, -1, 8, .9))}
+# rooms where the nearest door can be one beyond a floor: room -> (a point one walks to from there, from x, y to x, y)
+ABOVE = {0x93FE: (("3", -1, -1, 1.38, 1.85), ("3", 1.38, -1, 4.7, 1.7), ("3", 4.7, -1, 5.5, 1.85), ("3", 5.5, -1, 8, .9),
+                  ("0", .75, 2.17, 8, 4.9), ("0", -1, 2.7, .75, 4.9), ("0", 1.9, 4.9, 8, 9))}
 SHUT = {(0xC98E, 1), (0x93FE, 5), (0x9AD9, 6), (0x96BA, 1), (0x96BA, 4)}       # doors that never open from this side
 # where enemies that drop Power Bombs (2 in 100 or more), and come back, can be shot without running out of anything:
 # room -> its parts, as in WAYS -> what that takes, and what it takes for those that come out of a pipe without end.
