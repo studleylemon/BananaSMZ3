@@ -4088,6 +4088,15 @@ class Play(unittest.TestCase):
             a.stack = a.stack[:1]
             a.dirty = True
             a.tick(0)
+        a.store.games["9" * 32] = dict(json.loads(json.dumps(g)), gone=5)       # asked for twice before the first is through
+        os.makedirs(a.store.game_folder("9" * 32), exist_ok=True)
+        a.delete_game("9" * 32, True)
+        a.delete_game("9" * 32, True)
+        wait(lambda: "9" * 32 not in a.store.games)
+        a.delete_game("9" * 32, True)
+        a.restore_game("9" * 32, None, lambda: None)
+        shutil.rmtree(a.store.game_folder("9" * 32))
+        a.store.binned = None
         # a card that is full: nothing is lost
         old, a.store.put_away = a.store.put_away, lambda guid: open(d + "/no/such/folder", "w")
         tap(a, "home:1")
@@ -4162,7 +4171,7 @@ class Play(unittest.TestCase):
         self.assertEqual(tells(mapview.OPEN, [j]), (False, False, False, True))     # (gray)
         self.assertEqual(tells(1), (True,) * 4)
         m.chosen, frames, corners = tuple(two[4]), [], m._corners                                # the frame goes about both, not between them
-        m._corners = lambda c, x, y, r, high=None: frames.append((r, high or r))
+        m._corners = lambda c, x, y, r, high=None, led=False: frames.append((r, high or r))
         for zoom, size in ((True, 24), (False, 16)):
             m._marks(mark_canvas(), [(300, 200, two[3], two[4], None)], True, zoom)
             m._marks(mark_canvas(), [(300, 200, q[3], q[4], None)], True, zoom)     # (not the one chosen: no frame)
@@ -4702,6 +4711,31 @@ class Play(unittest.TestCase):
         a.game_up, a.focus, a.pad = False, "into:1", True       # with the buttons: its middle
         a.on_key(305, True)
         self.assertEqual((r.map.world, r.map.cam), (1, [128, 128]))
+
+    def test_the_way_and_the_tapped_one_have_boxes_of_their_own(self):
+        a, r, room = screen(map_zoom=True, map_show=1)
+        m = r.map
+        one, other = [q for q in mapview.PLACES["s"] if q[0] == 1 and len(q[4]) == 1][:2]
+        room.player, room.items = logic.State(logic.Seed(), {"Morph": 1}), {"have": {}, "done": set(), "game": "sm"}
+        q, seen, real = route.ROOMS[0x9CB3], [], m._corners
+        room.where = {"g": "s", "a": 1, "id": 0x9CB3, "x": q["x"], "y": q["y"]}
+        a.settings["map_zoom"] = False
+        m._corners = lambda c, x, y, r, high=None, led=False: seen.append(led)
+
+        a.dirty = True
+        a.tick(0)                                               # (the map goes to where they are first)
+
+        def boxes(going, tapped):
+            m.game("s")
+            m.pick_area(1)
+            m.done, m.going, m.chosen, a.dirty = set(), going, tapped, True
+            seen.clear()
+            a.tick(0)
+            return set(seen)
+        self.assertEqual(boxes(None, tuple(one[4])), {False})
+        self.assertEqual(boxes(tuple(one[4]), tuple(one[4])), {True})
+        self.assertEqual(boxes(tuple(one[4]), tuple(other[4])), {True, False})
+        m._corners = real
 
     def test_what_can_be_got(self):
         a, r, room = screen(map_zoom=False, map_show=0)
@@ -6385,6 +6419,27 @@ class Route(unittest.TestCase):
             self.assertNotIn((0xA253, "0"), {to for to, _, rules in r.out(at) if all(map(r.ok, rules))})
             self.assertTrue(r.missing([x for _, rules in r.find({at: 0}, (0xA253, "0")) for x in rules]) or hard)
             self.assertIn(route.home(27), player(ice=1).reach([at]))
+
+    def test_no_line_goes_past_what_is_in_the_way_and_back(self):
+        """a point one only comes by is no detour: within a room the line goes straight to where it stops"""
+        have, back = dict(Morph=1, ScrewAttack=1, PowerBomb=5, Missile=20, Super=10), []
+        r = route.Route(logic.State(logic.Seed(), have), bytes(64))
+        for room, q in route.ROOMS.items():
+            seen = {c[:2] for c in route.cells(room)}
+            for x, y in [(x, y) for y in range(q["h"]) for x in range(q["w"]) if (q["x"] + x, q["y"] + y) in seen]:
+                for to in route.LINES.get(room, {"of": ()})["of"]:
+                    way = r.plan(r.start(room, (x, y)), (room, to))
+                    if not way or any(at[0] != room for at, _ in way):
+                        continue
+                    leg = route.legs(r, way, room, (x, y), route.part_at(room, x, y + .28))[0][0]
+                    cells = leg.cells[:(leg.stop or 0) + 1]
+                    twice = lambda c: any(a == b for a, b in zip(c, c[2:]))
+                    if twice(cells) and not twice(route.line(room, route.part_at(room, x, y + .28), to) or ()):
+                        back.append((room, x, y, to))       # (else the walls lead there and back)
+                    if (room, y, to) == (0x9CB3, 0, "2"):       # Dachora Room: to the floor, from either side
+                        self.assertEqual(leg.stop, abs(4 - x))
+                        self.assertEqual(cells[-1], (q["x"] + 4, q["y"]))
+        self.assertEqual(back, [])
 
     def test_only_the_speed_booster_opens_the_floor_of_dachora_room(self):
         """to the station below: the line stops on that floor, coming from either side, and says what is missing"""

@@ -632,6 +632,13 @@ def legs(route, way, room=0, square=None, part=None):
             halt = None
             if here and to and leg.stop is not None and leg.mark is None and last != ZELDA and last[0] == at[0]:
                 path, halt = route.halt(last, at, start, to, known)
+            if halt and (k == 1 or way[k - 2][0] != ZELDA and way[k - 2][0][0] == at[0]):
+                n, most = 0, min(halt[0], len(leg.cells) - 1)   # (the point before was only one to come by: not there and back)
+                while n < most and (r["x"] + path[n + 1][0], r["y"] + path[n + 1][1]) == leg.cells[-2 - n]:
+                    n += 1
+                if n:
+                    del leg.cells[-n:]
+                    path, halt = path[n:], (halt[0] - n, halt[1])
             if halt:
                 leg.stop, leg.at = len(leg.cells) - 1 + halt[0], (r["x"] + halt[1][0], r["y"] + halt[1][1])
                 leg.mark = leg.stop

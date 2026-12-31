@@ -926,17 +926,18 @@ class MapView:
             if first and (leg.to is not None or self.chosen != self.going):
                 x, y = at(*route.middle(leg.area, *leg.cells[-1]))
                 if self._seen(c, x, y, 18):
-                    self._corners(c, x, y, 13)
+                    self._corners(c, x, y, 13, led=True)
             first = False
 
-    def _corners(self, c, x, y, r, high=None):
-        """four that close in and out about a place; r: how far aside, and up and down where high doesn't say"""
+    def _corners(self, c, x, y, r, high=None, led=False):
+        """four that close in and out about a place; r: how far aside, and up and down where high doesn't say; led: the way
+        leads there, in the line's gold, else it is what was tapped last"""
         x, y = round(x), round(y)
 
         def draw(c):
             more = 1.5 + 1.5 * math.sin(self.app.now * 7)
             far, up = round(r + more), round((high or r) + more)
-            for grow, color in ((1, BLACK), (0, GOLD)):
+            for grow, color in ((1, BLACK), (0, GOLD if led else INK)):
                 for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
                     for w, hh in ((10, 3), (3, 10)):
                         a = x + sx * far - (w if sx > 0 else 0)
@@ -1359,7 +1360,7 @@ class MapView:
                     lit = 3 if show == CAN else 0
                     at = x, y, (29 if big else 21) + lit, (16 if big else 12) + lit
         if at:
-            self._corners(c, *at)
+            self._corners(c, *at, led=self.chosen == self.going)
 
     def told_of(self, ids):
         """those of a mark's treasures the open eye tells of: the ones the map is set to show"""
@@ -1455,9 +1456,10 @@ class MapView:
             c.mid(x, y - 10, 20, str(n + 1), 14, INK, 1, "c")
             c.pin(x, y, start)
             c.hit("warp:%d" % n, x - 17, y - 17, 34, 34, lambda n=n: self.warp(n, side), near=True)
-            if self.chosen == name or not side and self.going and any(
-                    leg.area is None and leg.to == WARP_ROOMS[n] for leg in self.trip()[0]):
-                self._corners(c, x, y, 17)
+            led = self.going and (self.going == ((WARP_ROOMS[n], "0"),) or not side and any(
+                leg.area is None and leg.to == WARP_ROOMS[n] for leg in self.trip()[0]))
+            if self.chosen == name or led:
+                self._corners(c, x, y, 17, led=bool(led))
 
     def _me(self, c, at, me, key=None):
         """the player: Link or Samus in what they wear, in rings that spread. at: a place on the map -> on the panel;
@@ -1591,7 +1593,7 @@ class MapView:
                 c.image("map.signs", (left, 0, w, 8), x + (by - w // 2) * k, y - 4 * k, w * k, 8 * k)
             c.hit("station:%d" % n, x - 14, y - 14, 28, 28, lambda name=name, ids=ids: self.stop_at(name, ids), near=True)
             if self.chosen == ids:
-                self._corners(c, x, y, 14 if self.zoom else 11)
+                self._corners(c, x, y, 14 if self.zoom else 11, led=ids == self.going)
         flags, r = bytes.fromhex(self.room.g.get("flags", "")), 16 if self.zoom else 11
         for name, area, x, y in zebes.BOSSES:
             if area == self.area:

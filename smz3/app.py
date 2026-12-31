@@ -1216,7 +1216,9 @@ class App:
 
     def delete_game(self, guid, forget=False):
         """forget: off the History too, into the recycle bin"""
-        g = self.store.games[guid]
+        g = self.store.games.get(guid)
+        if g is None:                       # (asked for twice, and the first one is through)
+            return
         if self.room and self.room.guid == guid:
             if self.game_up:
                 return
@@ -1227,7 +1229,7 @@ class App:
             for n in os.listdir(folder):
                 if n.startswith("SMZ3-V") and n.endswith((".sfc", ".sfc.new")):
                     os.unlink(os.path.join(folder, n))
-            if forget:
+            if forget and guid in self.store.games:
                 self.store.put_away(guid)
 
         def done(_):
@@ -1241,7 +1243,9 @@ class App:
 
     def restore_game(self, guid, say, done):
         """back on the main menu; the ROM too, where there was one"""
-        g = self.store.games[guid]
+        g = self.store.games.get(guid)
+        if g is None:                       # (just put into the recycle bin)
+            return done()
 
         def fetch():
             if g.get("rom"):
