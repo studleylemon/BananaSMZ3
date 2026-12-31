@@ -114,6 +114,11 @@ class Room:
         self.watched = False                # the map shows
         self.alarm = None                   # when last a boss kept them waiting
         self.foe = None                     # the great one they are up against: [name, what it does, since when, last seen]
+        self.people = None                  # folk.Folk, once the game's file is read
+        self.meets = False                  # somebody is in the room
+        self.hearts, self.healed = None, None       # as where.ask() tells it; the fairy that healed them, and when
+        self.portal = None                  # where the mirror's portal is on the Light World
+        self.starts = None                  # where they are about to begin in Zelda: (world, x, y), one of where.STARTS
         self.hand = None                    # what Link is to hold once they are back in Zelda: (item, emu.loads as it was told)
         self.snakes = None                  # bosses.snakes()'s answer, and when
         self.fallen = None                  # the last one that went down: (name, when)
@@ -428,7 +433,8 @@ class Room:
         self.items = self.reach = self.player = self.counted = self.quarter = self.mail = self.where = self.outdoors = self._side = None
         self.resting = self.crossing = self.about = self.place = self.ride = self.leapt = None
         self.leap, self.menu_at, self.idles, self.entered = False, None, False, 0
-        self.flies = self.calls = False
+        self.flies = self.calls = self.meets = False
+        self.hearts = self.healed = self.starts = self.portal = None
         self.hand = None
         self.game_error = ""
         self.trouble_at = 0.0
@@ -664,6 +670,7 @@ class Room:
                 self._land(emu, p)
             self._walk(emu, p)
             self.where_at = (start + end) / 2
+            self._meet(emu, p)
             if p == self.where:
                 continue
             self.where = p
@@ -675,6 +682,24 @@ class Room:
             self.outdoors = p if p and "w" in p else self.outdoors if p else None
             if self.watched:
                 self.moved()
+
+    def _meet(self, emu, p):
+        """looks at who else is in the room, while its map shows"""
+        folk = self.people
+        if not folk or folk.bad:
+            return
+        if not (p and "room" in p and self.meets and self.watched) or p.get("moves"):
+            if folk.rows and (not p or p.get("room") != folk.room or not self.meets):
+                folk.leave()
+            return
+        try:
+            there = bool(folk.rows)
+            folk.look(emu, p["room"])
+            if bool(folk.rows) != there:
+                self.changed()
+        except (OSError, ValueError, IndexError) as e:
+            print("folk:", repr(e), flush=True)
+            folk.bad = isinstance(e, OSError)           # (the file is gone)
 
     def _cross(self, emu, side, world, more=None):
         """tells when they leave for another world or area by themselves; by a state or a new start _land() does. more:
@@ -702,6 +727,28 @@ class Room:
             return
         if side == "l":
             self.snakes = more and (more, time.monotonic())
+            return
+        if side == "n":
+            self.meets = more
+            return
+        if side == "m":
+            if more != self.portal:
+                self.portal = more
+                self.changed()
+            return
+        if side == "p":
+            if more != self.starts:
+                self.starts = more
+                if more:
+                    self._shade(bool(more[0]))
+                self.changed()
+            return
+        if side == "h":
+            was, self.hearts = self.hearts, more
+            if more and was and more[0] > was[0] + 8:       # (a potion does it too: without a fairy)
+                if more[2] or more[1] < was[1] or more[3]:
+                    self.healed = "great" if more[2] else "small", time.monotonic()
+                    self.changed()
             return
         if side == "y":
             if more != self.calls:

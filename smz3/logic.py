@@ -591,6 +591,19 @@ def _won(have):
             "Tokens": sum(1 for b in ("kraid", "phantoon", "draygon", "ridley") if have.get(b))}
 
 
+# the ways into the Dark World, as hands.WARPS has them: on Death Mountain, by Turtle Rock, on the mountain's east, north of
+# Kakariko, south of the Eastern Palace, in the desert, south of Link's house, in Lake Hylia, and at the castle's gate
+_WARPS = [_code(r) for r in (
+    "Enter('LightMountainWest')", "Enter('LightMountainEast') and LiftHeavy and Hammer", "Enter('LightMountainEast') and LiftHeavy",
+    "LiftHeavy or LiftLight and Hammer", "LiftLight and Hammer", "LiftHeavy and (Flute or MirePortal and Mirror)",
+    "LiftLight and Hammer", "LiftHeavy and Flippers", "Prize('Agahnim')")]
+
+
+def warps(state, n):
+    """whether that player gets to the n-th of the ways into the Dark World, and it is open. Without the Moon Pearl too"""
+    return state.once(("warp", n), _WARPS[n])
+
+
 def now(seed, items, received=()):
     """-> the State of a player as they are"""
     return State(seed, inventory(seed, items, received), _won(items["have"]))

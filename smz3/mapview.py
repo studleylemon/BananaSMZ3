@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from . import bird, ending, foes, game, hands, icons, keyring, mapmaker, menus, names, players, prizes, rest, route, ui, where, zebes
+from . import bird, ending, foes, folk, game, hands, icons, keyring, logic, mapmaker, menus, names, players, prizes, rest, route, ui, where, zebes
 from .mapmaker import MARKS, PLACES
 from .ui import BG, BLACK, DIM, GOLD, INK, PANEL, RAISED
 
@@ -76,7 +76,7 @@ class Atlas:
         self.app = app
         self.folder = mapmaker.folder(app.store.folder)
         self.proc = None
-        self.ready = self.world = self.menus = self.ending = False
+        self.ready = self.world = self.menus = self.ending = self.opened = False
         self.foes = False               # the files of foes.py's pictures are there
         self.kin = collections.OrderedDict()        # those that are loaded: file -> its pictures' names, None until then
         self.letters = {}               # each game's own: mapmaker.spread()'s, for the fanfare
@@ -117,6 +117,8 @@ class Atlas:
                 self.jobs.put("menus")
             elif word[:1] == [b"ending"] and not self.ending:
                 self.jobs.put("ending")
+            elif word[:1] == [b"opened"] and not self.opened:
+                self.jobs.put("opened")
             elif word[:1] == [b"foes"]:
                 self.foes = True
             elif word[:1] == [b"failed"] and len(word) > 1:
@@ -194,6 +196,10 @@ class Atlas:
                     d = mapmaker.unpack(self._read(os.path.join(self.folder, ending.FILE)))
                     self.app.post(lambda d=d: self._ending(d))
                     continue
+                if job == "opened":
+                    d = mapmaker.unpack(self._read(os.path.join(self.folder, mapmaker.OPENED)))
+                    self.app.post(lambda d=d: self._opened(d))
+                    continue
                 if job[0] == "foe":
                     d = mapmaker.unpack(self._read(os.path.join(self.folder, foes.FILE + job[1])))
                     self.app.post(lambda n=job[1], d=d: self._foe(n, d))
@@ -231,7 +237,7 @@ class Atlas:
             return
         try:
             path = job[1] if isinstance(job, tuple) else os.path.join(
-                self.folder, {"menus": mapmaker.MENUS, "ending": ending.FILE}.get(job, mapmaker.WORLD))
+                self.folder, {"menus": mapmaker.MENUS, "ending": ending.FILE, "opened": mapmaker.OPENED}.get(job, mapmaker.WORLD))
             os.unlink(path)
         except OSError:
             pass
@@ -281,6 +287,11 @@ class Atlas:
         for n in ("room", "dark", "triforce"):
             self.app.backend.image("end." + n, *d[n], bottom=True)
         self.ending = True
+
+    def _opened(self, d):
+        for n in mapmaker.SIZES:
+            self.app.backend.image("map.open.%d" % n, *d[str(n)], bottom=True)
+        self.opened = self.app.dirty = True
 
     def _have(self, name, w, h, px):
         self.app.backend.image(name, w, h, px, bottom=True)
@@ -463,6 +474,7 @@ class MapView:
             self.close = min(CLOSE[1], max(CLOSE[0], float(app.settings["map_close"])))
         except (TypeError, ValueError):
             self.close = CLOSE[0]
+        self.begun, self.starting = None, False     # room.starts, when last looked at; the map is around that
         self.held = False                           # it is drawn around the player
         self.done = set()
         self.items = lambda: None                   # what lies where, while the eye is open: id -> (item, whose)
@@ -586,6 +598,10 @@ class MapView:
         self._go()
 
     def _go(self):
+        if self.starting:
+            self.view, self.inside, self.target, self.dusk, self.dawn = "z", None, None, None, None
+            self.world, self.cam = self.begun[0], list(self.begun[1:])
+            return
         me = self.me()
         if not me:
             return
@@ -613,6 +629,11 @@ class MapView:
             self.going, self.app.dirty = None, True     # (they have it, or are there)
         if self._through():
             self.going, self.app.dirty = None, True     # (it was the warp the way led to)
+        starts = self.room.starts if self.app.game_up else None
+        if starts != self.begun:            # where they are about to begin: the map is there before them
+            self.begun, self.starting, self.app.dirty = starts, bool(starts), True
+            if self.follow or starts:
+                self.track()
         here, emu = me and me[0][:2], self.room.emu
         loaded = emu is not None and emu.loads != self.loads
         if loaded:                          # they are somewhere else, maybe on the same map
@@ -1214,9 +1235,12 @@ class MapView:
 
     @property
     def zoom(self):
+        if self.starting and self.follow and self.view == "z" and self.inside is None:
+            return True
         return self.near if self.view == "z" and self.inside is not None else self.app.settings["map_zoom"]
 
     def set_zoom(self, on):
+        self.starting = False
         if self.view != "z" or self.inside is None:
             self.app.set("map_zoom", on)
         else:
@@ -1353,7 +1377,7 @@ class MapView:
         paint(canvas, x, y) draws it around a place -> at(x, y), a place on it -> on the panel; all_: where the map lies,
         (left, top, right, bottom)"""
         self.per, self.limits, at = (per, per), limits, []
-        dragged = self.cam and not self.follow
+        dragged = self.cam and (self.starting or not self.follow)
         follows = self.held = bool(own and not dragged)
         eye = tuple(self.cam if dragged else own[1:] if own else middle)
         size = [round((b - a) * per) + 2 * EDGE for a, b in zip(all_, all_[2:])]
@@ -1560,15 +1584,17 @@ class MapView:
         if world:
             return
         size = 18 if self.zoom else 13
+        state = None if self.room.race else self.room.player
         for n, (x, y) in enumerate(hands.WARPS):
-            if n == len(hands.WARPS) - 1 and not (have or {}).get("agahnim"):
-                continue
+            there = not state or logic.warps(state, n)
             x, y = map(round, at(x, y))
             if self._seen(c, x, y, size):
                 start = len(c.ops)
-                c.image("vortex", (0, 0, 36, 36), x - size // 2, y - size // 2, size, size, True)
+                c.image("vortex", (0, 0 if there else 36, 36, 36), x - size // 2, y - size // 2, size, size, True)
                 c.pin(x, y, start)
-                c.hit("vortex:%d" % n, x - 10, y - 10, 20, 20, lambda: self.tell("Warp to the Dark World"), near=True)
+                c.hit("vortex:%d" % n, x - 10, y - 10, 20, 20, 
+                      lambda t="Warp to the Dark World" + ("" if there else ": not reachable yet"): self.tell(t), near=True)
+        self._portal(c, at)
         if not hands.flies(have) or self.room.race or not app.game_up or not app.backend.has_image("bird"):
             return
         size = 40 if self.zoom else 30
@@ -1581,6 +1607,29 @@ class MapView:
                 c.image(name, src, x - size // 2, y - size // 2, size, size, True)
                 c.pin(x, y, start)
                 c.hit("land:%d" % n, x - 14, y - 14, 28, 28, lambda n=n: app.fly(n), near=True)
+
+    def _portal(self, c, at):
+        """what the mirror leaves where it let them out: it turns as in the game"""
+        portal, app = self.room.portal, self.app
+        if not portal or not app.game_up or not app.backend.has_image("portal"):
+            return
+        side, x, y = 32 if self.zoom else 16, *map(round, at(*portal))
+        if self._seen(c, x, y, side // 2):
+            c.hit("portal", x - 12, y - 12, 24, 24, lambda: self.tell("The mirror's portal: back to the Dark World"), near=True)
+
+    def _portal_turns(self, c, at):
+        portal, app, side = self.room.portal, self.app, 32 if self.zoom else 16
+        if not portal or not app.game_up or not app.backend.has_image("portal"):
+            return
+
+        def draw(c):
+            k, dx, dy = self.grown or (1,) + tuple(self.off)
+            x, y = at(*portal)
+            n = int(app.now / folk.TURN) % 4
+            c.image("portal", (n * side, 16 * (side > 16), side, side), round(x * k + dx) - side // 2, round(y * k + dy) - side // 2,
+                    side, side)
+            app.animate()
+        c.on_top(draw)
 
     def _me(self, c, at, me, key=None):
         """the player: Link or Samus in what they wear, in rings that spread. at: a place on the map -> on the panel;
@@ -1656,6 +1705,8 @@ class MapView:
                 c.hits.insert(n, {"key": "into:%d" % k, "box": (x, top, w, h), "hold": None, "clip": None, "near": False,
                                   "fn": lambda k=k, at=at: self.into(k, at)})       # (under all that lies on it)
                 c.ring("into:%d" % k, x, top, w, h)
+            if k == 0:
+                self._portal_turns(c, at)
             if here:
                 self._me(c, at, me if walks else own, ("z", k) if walks else None)
             c.unclip()
@@ -2028,6 +2079,8 @@ class MapView:
                     c.image(name, (0, 0, size, size), rx, ry, side, side, size != side)
                 elif x - side < rx < x + w and top - side < ry < top + h:
                     missing.append(r in self.app.atlas.bad or bool(self.app.atlas.error))
+                if name:
+                    self._opened(c, f, r, rx, ry, side, size)
             at = lambda a, b: (ox + a * t, oy + b * t)
             self._ways(c, f, at)
             self._marks(c, [at(i[0], i[1]) + (i[2], i[3], None) for i in f["i"]], big=True)
@@ -2039,6 +2092,8 @@ class MapView:
         else:
             c.clip(x, top, w, h)
             at = paint(c, *middle)
+        if own and t > 2.5:                         # (else the rooms are too small for them)
+            self._folk(c, f, at)
         if own:
             self._me(c, at, own, own[0])
         if missing:
@@ -2059,6 +2114,42 @@ class MapView:
                     c.hit("floor:%d" % i, edge, low - (i + 1) * each, 56, each, lambda i=i: self.pick_floor(i))
                 c.on_top(lambda c: self._floors(c, floors, edge, low, each))
             self.bar = tower
+
+    def _folk(self, c, f, at):
+        """who else is in the player's room, as they stand there in the game just now"""
+        room, app, k = self.room, self.app, 2 if self.zoom else 1       # (as large as Link)
+        here = self.inside, self.floor
+
+        def draw(c):
+            folk = room.people
+            if not folk or not folk.rows or room.resting:
+                return
+            r, now = folk.room, time.monotonic()
+            for kind, (name, dx, dy, w, h), (x, y), (ox, oy), since in sorted(folk.rows.values(), key=lambda q: q[2][1]):
+                u = min(1, (now - since) / .075)            # (he walks on from where he was)
+                px, py = ox + (x - ox) * u, oy + (y - oy) * u
+                spot = where.find({"room": r, "x": x / 8 + 1, "y": y / 8 + 1})
+                if spot[:2] != here or not app.backend.has_image(name):
+                    continue
+                a, b = at(spot[2] + (px - x) / 8, spot[3] + (py - y) / 8)
+                c.image(name, (0, 0, w, h), round(a + (dx - 8) * k), round(b + (dy - 8) * k), w * k, h * k)
+            app.animate()
+        c.on_top(draw)
+
+    def _opened(self, c, f, room, rx, ry, side, size):
+        """the room's chests that they have opened, as they stand there then. rx, ry: where the room is on the panel, side:
+        how large; size: its picture's"""
+        if not self.app.atlas.opened:
+            return
+        n = size // 64
+        for i in (i for spot in f["i"] for i in spot[3] if i in self.done):
+            r, x, y, large, row = PLACES["open"]["at"].get(str(i), (None,) * 5)
+            if r != room:
+                continue
+            w = 4 if large else 2
+            a, b = round(rx + x * side / 64), round(ry + y * side / 64)
+            c.image("map.open.%d" % size, (2 * n * large, row * 2 * n, w * n, 2 * n), a, b, round(rx + (x + w) * side / 64) - a,
+                    round(ry + (y + 2) * side / 64) - b, size != side)
 
     def _lairs(self, c, f, at, t):
         """the bosses of a floor, each beside the chest it leaves, where that shows: gray once beaten.

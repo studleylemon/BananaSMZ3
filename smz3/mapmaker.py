@@ -20,6 +20,7 @@ from .z3cpu import C, D_, I, M, N, V, X, Z, Cpu
 VERSION = "3"               # of the pictures: a folder of its own for each
 SIZES = (384, 192, 128, 64)     # a room's pictures: 6, 3, 2 and 1 pixels a tile
 WORLD = "world-5"           # the maps' file, and another number whenever something is added to it
+OPENED = "chests-1"          # the opened chests' file
 MENUS = "menus-3"           # the item screens' file; another number whenever menus.py lays them out anew
 with open(os.path.join(ui.HERE, "data", "places.json"), encoding="utf-8") as _f:
     PLACES = json.load(_f)
@@ -399,6 +400,26 @@ class Rooms:
         return {n: b"".join(r) for n, r in zip(SIZES, rows)}
 
 
+def opened(z3):
+    """the chests as they are once opened, for the rooms' maps: PLACES["open"] has where each of them is and which row is
+    in its colours. A small one and a large one beside it, of 2 and 4 by 2 tiles -> a picture for each of SIZES"""
+    rooms, rows, vram = Rooms(z3), [[], [], [], []], None
+    for room in PLACES["open"]["rooms"]:
+        main = PLACES["main"][room]
+        c = rooms.load(room, main)
+        vram = vram or rooms._tiles(c, main)       # (theirs are the same everywhere)
+        c.p, c.db = M | X | I, 0x1B
+        c.call(rooms.COLORS)
+        colors = [tuple(_rgb(v)) for v in struct.unpack_from("<16H", c.w, 0xC300 + 6 * 32)]
+        for y in (0, 1):
+            cells = []
+            for t, turned in ((0x1E2, 0), (0x1E2, 1), (0x106, 0), (0x107, 0), (0x107, 1), (0x106, 1)):
+                cells.append(_small([colors[v] for r in _tile(vram, 0x4000 + (t + y * 16) * 32) for v in r[::-1 if turned else 1]]))
+            for k, n in enumerate((6, 3, 2, 1)):
+                rows[k] += [b"".join([s[k][j] for s in cells]) for j in range(n)]
+    return {str(n): (n // 64 * 6, len(r), b"".join(r)) for n, r in zip(SIZES, rows)}
+
+
 def _small(px):
     """a tile's 64 colours -> its 6x6, 3x3, 2x2 and 1x1 pictures, as rows of RGBA"""
     six = []
@@ -511,6 +532,13 @@ def main(where, z3_path, z3_member, sm_path, sm_member):
         say("ending")
     except (OSError, RuntimeError, IndexError, ValueError, KeyError, struct.error) as e:
         say("no ending", e)
+    path = os.path.join(where, OPENED)
+    try:
+        if not os.path.exists(path):
+            _keep(path, opened(z3))
+        say("opened")
+    except (OSError, RuntimeError, IndexError, ValueError, KeyError, struct.error) as e:
+        say("no opened", e)
     from . import foes
     try:
         for n in os.listdir(where):

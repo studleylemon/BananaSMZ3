@@ -13,7 +13,7 @@ import zlib
 
 from . import emu as emu_mod
 from . import (
-    battery, bird, border, camp, credits, fanfare, finale, foes, game, glass, hands, hints, hotkeys, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, prizes, qr, rest,
+    battery, bird, border, camp, credits, fanfare, finale, foes, folk, game, glass, hands, hints, hotkeys, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, prizes, qr, rest,
     rom, route, summary, sync, title, tour, ui, voyage, where)
 from .ui import (BLACK, BLUE, BOTH, DARK, DIM, FAINT, GOLD, GREEN, H, INK, LINE, METROID, ORANGE, PANEL, RAISED, RED,
                  W, ZELDA)
@@ -86,6 +86,8 @@ class App:
         self.wait = None                    # launch.Wait: the game is at its title screen or its menu
         self.fight = None                   # foes.Fight: the boss they are up against goes about over the map
         self.feat = None                    # foes.Feat: what they won, all over the panel
+        self.ported = None                  # the room whose game the mirror's portal was drawn from
+        self.magic = []                     # folk.Magic, as fairies heal Link
         self.camp = None                    # camp.Camp: they are under the bridge, or on the way there
         self.credited = 0.0                 # until when a prize in Metroid is the last boss's, which was told already
         self.flying = False                 # the bird was called, and hasn't set out with them yet
@@ -393,6 +395,9 @@ class App:
         self._pane(now, r)
         self._foes(now, r)
         self._camp(now, r)
+        self._heal(now, r)
+        if r and r.portal and r.people and self.game_up and self.ported is not r:
+            self.make_portal(r)
         if self.launch:
             s = self.screen
             if not isinstance(s, RoomScreen) or s.room is not r:
@@ -481,6 +486,39 @@ class App:
         if won and not metroid and name is None and up.side == "s":
             self.feat.metroid = True
         up.fallen, self.dirty = None, True
+
+    def make_portal(self, room):
+        """the pictures of the mirror's portal, as it first shows"""
+        self.ported = room
+        self.work(lambda: room.people.portal(self.emu), lambda pic: (self.backend.image("portal", *pic, bottom=True),
+                                                                     setattr(self, "dirty", True)),
+                  lambda text: print("portal:", text, flush=True))
+
+    def _heal(self, now, r):
+        """a fairy heals Link: her magic goes over the page"""
+        if not r or not r.healed:
+            return
+        (kind, at), r.healed = r.healed, None
+        if not self.game_up or not self.settings["fanfare"] or now - at > 1 or self.voyage or self.launch or \
+                not isinstance(self.screen, RoomScreen) or not r.people:
+            return
+        great = kind == "great"
+
+        def begin(pic):
+            self.backend.image("fairy", *pic, bottom=True)
+            if self.room is r and self.game_up:
+                if great:
+                    self.magic = []
+                self.magic = self.magic[-2:] + [folk.Magic(time.monotonic(), great)]
+                self.dirty = True
+        self.work(lambda: r.people.fairies(self.emu), begin, lambda text: print("fairy:", text, flush=True))
+
+    def _magic(self, c):
+        if self.voyage or self.launch:
+            self.magic = []
+        self.magic = [m for m in self.magic if m.draw(c, self.now)]
+        if self.magic:
+            self.animate(rush=True)
 
     def _camp(self, now, r):
         """the place under the bridge instead of the map"""
@@ -757,6 +795,8 @@ class App:
             c.on_top(toast)
         if self.game_up and self.settings["fanfare"]:
             self.sheet("icons")             # (there before the first item is)
+        if self.magic:
+            c.on_top(self._magic)
         if self.party:
             c.on_top(self._party)
         if self.feat:
@@ -1558,6 +1598,9 @@ class App:
             self.store.save_soon()
             room.attach(self.emu, table, rules)
             self.players = False
+            room.people = folk.Folk(path, lambda name, pic: self.post(lambda: self.backend.image(name, *pic, bottom=True) if pic else
+                                                                      self.backend.drop(name)))
+            self.magic = []
             self.work(lambda: self.read_players(room, path), self.have_players, lambda text: None)     # (else a dot will do)
             shader = self.settings["shader"] if self.shader_on else ""
 
@@ -2469,7 +2512,7 @@ class RoomScreen(Screen):
         self.playing = None         # which of the first two the player is in, when last looked
         self.area = None
         self.lifted = None          # the screen of the game's whose veil over the map was tapped away
-        self.lifted_at = 0.0
+        self.lifted_at, self.rest_y = 0.0, 206
         self.rest = rest.Rest()     # that veil, as it comes and goes
         self.others_at = 0          # when the activity last asked what the others found for each other
         self.spoiler = self.spheres = self.state = None
@@ -3000,7 +3043,11 @@ class RoomScreen(Screen):
         self.rest.turn((rests, "r" if rests == where.OVER else "g", "Tap to look at the map", True) if veiled else None,
                        time.monotonic() - max(self.room.rests_at, self.lifted_at) < 1)
         if self.rest.shows(a.now):              # (over the map while there is nobody on it)
-            c.on_top(lambda c: self.rest.draw(c, a.now, box, 320, 206) and a.animate(rush=True))
+            if rests:                           # (higher up while the map is around where they are about to start)
+                self.rest_y = 112 if m.starting else 206
+            c.on_top(lambda c: self.rest.draw(c, a.now, box, 320, self.rest_y) and a.animate(rush=True))
+            if veiled and m.starting and m.zoom:
+                m._corners(c, 320, 92 + box[3] // 2, 17)
         if m.choosing and not m.picking:
             for z, n in zip((c.hits, c.pans), had):
                 del z[n:]

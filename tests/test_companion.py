@@ -24,7 +24,7 @@ import tidy  # noqa: F401  (its temporary files go when it ends)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from smz3 import (  # noqa: E402
-    app, battery, bird, border, bosses, camp, credits, device, emu, ending, fanfare, finale, foes, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
+    app, battery, bird, border, bosses, camp, credits, device, emu, ending, fanfare, finale, foes, folk, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
     players, prizes, rest, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
 
 PLAYS = int(os.environ.get("SMZ3_PLAYS", 7))        # what the random player's dice begin with
@@ -3762,7 +3762,7 @@ class Play(unittest.TestCase):
         r.get_treasures = lambda: asked.append(1)
         place = next(z for z in mapmaker.PLACES["z"] if len(z[4]) == 1)
         room.reach, r.map.chosen, r.map.going = ((), ()), tuple(place[4]), None
-        room.player, real = object(), mapview.route.home
+        room.player, real = logic.now(logic.Seed(), {"have": {}, "done": set()}), mapview.route.home
         keys = lambda: [h["key"] for h in a.canvas.hits]
 
         def look():
@@ -6371,6 +6371,143 @@ class Eggs(unittest.TestCase):
             a.tick(0)
             self.assertIn(want, words(a))
 
+    def test_an_open_chest_is_drawn_open(self):
+        a, s, r = screen()
+        a.backend.has_image = lambda k: True
+        i, (room, x, y, big, row) = next((int(i), v) for i, v in mapmaker.PLACES["open"]["at"].items())
+        place, floor = next((n, k) for n, p in mapmaker.PLACES["places"].items() for k, f in enumerate(p)
+                            if any(q[2] == room for q in f["r"]) and any(i in t[3] for t in f["i"]))
+        s.map.view, s.map.inside, s.map.floor, s.map.follow = "z", place, floor, False
+        a.atlas.opened, a.atlas.room = True, lambda r, size, cave: "room"
+
+        def drawn(done):
+            r.items = {"game": "z3", "done": done, "have": {}}
+            a.dirty = True
+            a.tick(0)
+            return sum("map.open." in str(o) for o in a.canvas.ops)
+        self.assertEqual(drawn(set()), 0)
+        self.assertGreater(drawn({i}), 0)
+
+    def someone(self, *who):
+        """the game's memory with these about: (kind, x, y, what shows of them: (dx, dy, tile))"""
+        got = {p: bytearray(p[1]) for p in folk.PARTS}
+        shown = got[folk.SHOWN[0]]
+        shown[1::4] = b"\xf0" * 128
+        n = 40
+        for i, (kind, x, y, those) in enumerate(who):
+            got[folk.KIND][i], got[folk.STATE][i] = kind, 9
+            p = got[folk.PLACES]
+            p[i], p[0x20 + i], p[0x10 + i], p[0x30 + i] = y & 255, y >> 8, x & 255, x >> 8
+            for dx, dy, tile in those:
+                shown[n * 4:n * 4 + 4] = bytes((x + dx & 255, y + dy & 255, tile & 255, tile >> 8 | 2))
+                got[folk.SHOWN[1]][n >> 2] |= 2 << (n & 3) * 2
+                n += 1
+        struct.pack_into("<H", got[folk.LINK], 0, 0)
+        return {p: bytes(v) for p, v in got.items()}
+
+    def test_who_is_in_the_room(self):
+        got = self.someone((0xE3, 100, 90, [(0, 0, 0xEA)]), (0x41, 140, 90, [(0, 0, 0x120)]), (0xBB, 60, 60, [(0, -8, 0x100), (0, 0, 0x102)]))
+        who = folk.split(got)
+        self.assertEqual({i: (v[0], v[1], v[2], len(v[3])) for i, v in who.items()}, {0: (0xE3, 100, 90, 1), 2: (0xBB, 60, 60, 2)})
+        have = {}
+        f = folk.Folk("none", lambda name, pic: have.update({name: pic}))
+        f.tiles.tile = lambda t, sheets: [[1] * 8 for _ in range(8)]
+        f.seen(who, bytes(4), bytes(256), 5, 1.0)
+        self.assertEqual((sorted(f.rows), len(have)), ([0, 2], 2))
+        name, x, y, w, h = f.rows[2][1]
+        self.assertEqual((x, y, w, h, len(have[name][2])), (-1, -9, 18, 26, 18 * 26 * 4))
+        f.seen(who, bytes(4), bytes(256), 5, 1.1)
+        self.assertEqual(len(have), 2)                          # (kept)
+        gone = {2: who[2][:3] + ((), False)}
+        f.seen(gone, bytes(4), bytes(256), 5, 1.2)              # off the screen: as last seen
+        self.assertEqual(f.rows[2][1][0], name)
+        f.seen({2: who[2][:3] + ((), True)}, bytes(4), bytes(256), 5, 1.3)
+        self.assertEqual(f.rows, {})                            # on it and nothing shows: not there
+
+    def test_a_fairy_heals(self):
+        a, s, r = screen()
+        r.people = types.SimpleNamespace(fairies=lambda e: (1, 1, bytes(4)), rows={})
+        for was, now, want in ((((0, 2, False, False), (48, 1, False, False), "small")),
+                               ((0, 0, True, False), (152, 0, True, False), "great"),
+                               ((0, 1, False, False), (48, 1, False, False), None),      # a potion
+                               ((56, 1, False, False), (48, 0, False, False), None)):
+            r.healed = None
+            r._cross(a.emu, "h", None, was)
+            r._cross(a.emu, "h", None, now)
+            self.assertEqual(r.healed and r.healed[0], want)
+        r.healed = "great", time.monotonic()
+        a.tick(0)
+        until = time.monotonic() + 3
+        while not a.magic and time.monotonic() < until:
+            a.tick(.01)
+        self.assertTrue(a.magic and a.magic[0].great)
+        for great in (False, True):
+            m, c = folk.Magic(10, great, 1), ui.Canvas()
+            self.assertTrue(all(m.draw(c, 10 + k / 10) for k in range(int(folk.LASTS[great] * 10))))
+            self.assertTrue(c.ops)
+            self.assertFalse(m.draw(c, 10.01 + folk.LASTS[great]))
+
+    def test_where_they_may_start(self):
+        e, told = self.game(), {}
+
+        def ask(**at):
+            for k, v in at.items():
+                e.data[int(k[1:], 16)] = v
+            where.ask(e, game.GAME_FLAG, lambda side, world, more: told.update({side: more}))
+            return told.get("p")
+        self.assertEqual(ask(a10=0x1B), where.STARTS[0])
+        self.assertEqual(ask(a1CE8=1), where.STARTS[1])
+        self.assertEqual(ask(a10=5), where.STARTS[1])           # on the way there
+        self.assertIsNone(ask(a10=9))
+        self.assertEqual(ask(a10=5, aF3CA=0x40), where.STARTS[3])
+        a, s, r = screen(map_zoom=False)
+        r.dark = True
+        for n in (0, 1, 2):
+            r._cross(a.emu, "p", None, where.STARTS[n])
+            r.resting = where.PICK
+            a.tick(0)
+            m = s.map
+            self.assertEqual((m.view, m.inside, m.zoom, (m.world, *m.cam)), ("z", None, True, where.STARTS[n]))
+            self.assertFalse(a.dark)
+        r._cross(a.emu, "p", None, None)
+        r.resting = None
+        a.tick(0)
+        self.assertEqual((s.map.zoom, s.map.cam), (False, None))
+
+    def test_the_mirrors_portal(self):
+        e, told = self.game(), {}
+
+        def ask(**at):
+            for k, v in at.items():
+                e.data[int(k[1:], 16)] = v
+            where.ask(e, game.GAME_FLAG, lambda side, world, more: told.update({side: more}))
+            return told.get("m")
+        self.assertIsNone(ask(a10=9))
+        self.assertEqual(ask(a1ABF=0xF0, a1ACF=7, a1ADF=0x75, a1AEF=7), (127.5, 0x775 / 16 + 1))
+        self.assertIsNone(ask(aF3CA=0x40))
+        a, s, r = screen()
+        s.map.game("z")
+        a.backend.has_image = lambda k: True
+        a.ported, r.portal = r, (127.5, 120.3)
+        a.dirty = True
+        a.tick(0)
+        self.assertIn("portal", [h["key"] for h in a.canvas.hits])
+        self.assertIn("'portal'", str(a.canvas.over()))
+
+    def test_which_warps_they_get_to(self):
+        seed = types.SimpleNamespace(hard=False, keysanity=False, tower=7, tourian=4, keys={}, prizes={}, medallions=("Ether", "Quake"))
+
+        def can(**have):
+            state = logic.State(seed, have, {"Agahnim": have.pop("Agahnim", 0)})
+            return {n for n in range(len(hands.WARPS)) if logic.warps(state, n)}
+        self.assertEqual(can(), set())
+        self.assertEqual(can(Agahnim=1), {8})
+        self.assertEqual(can(Flute=1), {0})
+        self.assertEqual(can(Glove=1, Hammer=1), {3, 4, 6})
+        self.assertEqual(can(Glove=2, Mitt=1, Flippers=1), {3, 7})
+        self.assertEqual(can(Glove=2, Mitt=1, Flute=1, Hookshot=1), {0, 2, 3, 5})
+        self.assertEqual(can(Glove=2, Mitt=1, Flute=1, Hookshot=1, Hammer=1, Flippers=1), set(range(8)))
+
     def test_warps_and_birds_on_the_map(self):
         a, s, r = screen()
         a.backend.has_image = lambda k: True
@@ -6382,9 +6519,9 @@ class Eggs(unittest.TestCase):
             a.tick(0)
             keys = [h["key"] for h in a.canvas.hits]
             return sum(k.startswith("vortex:") for k in keys), sum(k.startswith("land:") for k in keys)
-        self.assertEqual(look(), (8, 0))
+        self.assertEqual(look(), (9, 0))
         self.assertEqual(look(agahnim=1, flute=1), (9, 0))
-        self.assertEqual(look(flute=1, bird=1), (8, 8))
+        self.assertEqual(look(flute=1, bird=1), (9, 8))
         r.where = {"g": "z", "w": 1, "x": 50, "y": 120}         # no bird in the Dark World
         flew, fly = [], hands.fly
         hands.fly = lambda e, n: flew.append(n)

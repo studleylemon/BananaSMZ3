@@ -193,7 +193,7 @@ def _wear(emu, key):
 
 
 def vortex():
-    """-> the little sign for a way into the Dark World: (w, h, RGBA)"""
+    """-> the little sign for a way into the Dark World, and below it that for one out of reach: (w, h, RGBA)"""
     n, out = 36, []
     for y in range(n):
         for x in range(n):
@@ -202,7 +202,10 @@ def vortex():
             v = math.sin(2 * math.atan2(b, a) + far * .62)
             ink = (238, 226, 255) if far < 3 or v > .55 else (164, 112, 255) if v > -.35 else (74, 34, 150)
             out.append(bytes((*(ink if far < 14.5 else (11, 17, 22)), round(255 * min(1, max(0, n / 2 - far))))))
-    return n, n, b"".join(out)
+    for r, g, b, a in out[:]:
+        v = (r * 3 + g * 6 + b) // 14
+        out.append(bytes((v, v, v, a * 4 // 5)))
+    return n, 2 * n, b"".join(out)
 
 
 # ---- the bird ----------------------------------------------------------------

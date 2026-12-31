@@ -4,7 +4,7 @@ import json
 import os
 import struct
 
-from . import bosses, hands, ending, glass
+from . import bosses, ending, folk, glass, hands
 from .mapmaker import PLACES, mask
 
 SPECIAL = {0x80: (0, 10, 12)}       # the grove of the Master Sword; the others lie by the waterfall
@@ -14,6 +14,10 @@ BRIDGE = (0, 181, 178)              # where the hobo sleeps: the right half of t
 ALLEY, STATUE = 0xC98E, 0xF0FF      # the Bowling Alley, and what sits there: it takes Samus in its hands and carries her down
 HOLDS, WALKS = (0xE461, 0xE57B), (0xE4C1, 0xE559)       # where its script is meanwhile (watched in the running game)
 OVER, PICK = "Game over", "Choose where to start"
+CHOICE = 0x7E1CE8, 1               # which line the arrow is at, there: the house, the Sanctuary, the old man's cave on the mountain
+STARTS = (0, 139, 175), (0, 117, 67), (0, 104, 47), (1, 127.5, 102.5)       # those on the worlds, and the Pyramid, where nobody asks
+PORTAL = 0x7E1ABF, 0x31               # where the mirror let him out: x and y in dots, low and high bytes 16 apart; 0: nowhere
+LOADS = 5, 6, 8                     # the game's states on the way there
 BEGINS = ()                         # read()'s answer while the game brings them into the world, out of its menu or on their way
 with open(os.path.join(os.path.dirname(__file__), "data", "doors.json")) as _f:
     DOORS = json.load(_f)               # room -> [x, y, which way, and to: a room or a world, x, y] (tools/bake_doors.py)
@@ -32,7 +36,7 @@ SPECIALS = 0x09, 0x0B               # the game's states out of doors; the second
 BLOCKS = {("in", "shuts"): 4 / 60, ("in", "opens"): 2 / 60, ("out", "shuts"): 3.8 / 60, ("out", "opens"): 4 / 60}
 ASKS = (0x7E0010, 0x92), (0x7E010C, 3), (0x7E0998, 2), (0x7E079B, 9), (0x7E0AF6, 6)        # all that read() reads
 MORE = (0x7EF3CA, 1), (0x7E0E18, 1), (0x7E078D, 2), bosses.ENEMY, bosses.BEATEN, bosses.SPRITES, \
-    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE, SHAKES, bosses.ACROSS, hands.FROZEN                   # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
+    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE, SHAKES, bosses.ACROSS, hands.FROZEN, folk.HEALS, CHOICE, PORTAL                   # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
 # bosses, how far the map is on which the flute's bird is told where to; whether the room is a dark one, how many torches burn
 # there, the lamp; whether the Glass Tunnel is broken; how wide the circle around Link is; how far the ground shakes
 
@@ -45,7 +49,9 @@ def ask(emu, flag, tell=None):
     tell: hears it too, before anybody is in sight there, and which of Zelda's worlds is about: tell("z", 1, whether
     they are in the Dark World, or None); tell("s", None, the room they leave by its elevator, or the door they
     are in, as zebes.RIDES has them, or None); before that tell("b", None, whether a boss keeps them waiting);
-    tell("f", None, whether the flute's bird is on its way to where they chose); tell("y", None, whether it would come if
+    tell("f", None, whether the flute's bird is on its way to where they chose); tell("p", None, one of STARTS as they choose it, until they are there); tell("m", None, where on the Light World the mirror's portal is, or None); tell("n", None, whether any of folk.KINDS is
+    there); tell("h", None, (how much of Link's hearts is still to fill, how many fairies there are, whether the great one is,
+    whether he is dying)); tell("y", None, whether it would come if
     it was called now); tell("g", None, glass.look()); and
     tell("i", None, how they leave a place: (the seconds since the circle around Link began to close, None), or (0, the
     room they are on the way to from another one), or None); tell("e", None, bosses.foe()); tell("l", None, bosses.snakes()); tell("q", None, how far the
@@ -69,6 +75,19 @@ def ask(emu, flag, tell=None):
         tell("q", None, (0, 0) if game[0] or b[0] not in (0x07, 0x09, 0x0B) else struct.unpack("<2h", got[SHAKES]))
         tell("u", None, None if game[0] else under(b, got[bosses.SPRITES], got[ASKS[1]][0]))
         tell("f", None, not game[0] and b[0] == 0x0E and b[1] == 0x0A and 6 <= got[MORE[6]][0] <= 9)
+        kinds = got[bosses.SPRITES][0xA0:0xB0]
+        alive = [k for k, s in zip(kinds, got[bosses.SPRITES][0x50:0x60]) if s] if not game[0] and b[0x0B] else []
+        if game[0] or b[0] not in LOADS:
+            tell("p", None, STARTS[min(got[CHOICE][0], 2)] if not game[0] and b[0] == 0x1B else None)
+        elif b[0] == 5 and dark & 0x40:
+            tell("p", None, STARTS[3])
+        if game[0] or dark & 0x40 or b[0] not in (7, 9, 0x0B) or not b[1]:      # (else it may be about to come or go)
+            q = got[PORTAL]
+            x, y = q[0] | q[0x10] << 8, q[0x20] | q[0x30] << 8
+            tell("m", None, (x / 16 + .5, y / 16 + 1) if x and y and max(x, y) < 0x1000 and not game[0] and not dark & 0x40 and
+                 b[0] >= 7 else None)
+        tell("n", None, any(k in folk.KINDS for k in alive))
+        tell("h", None, None if game[0] else (got[folk.HEALS][0], alive.count(folk.FAIRY), folk.QUEEN in alive, b[0] == 0x12))
         tell("y", None, not game[0] and hands.comes(b, got[hands.FROZEN][0]))
         tell("i", None, None if game[0] else (max(0, WIDE - got[CIRCLE][0]) / STEP / 60, None) if b[0] == 0x0F else
              (0, (b[0x90] | b[0x91] << 8) & 0x1FF) if on_way(b) else None)
