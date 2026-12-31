@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from smz3 import (  # noqa: E402
     app, battery, bird, border, bosses, camp, credits, device, emu, ending, fanfare, finale, foes, folk, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
-    players, pond, prizes, rest, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
+    players, pond, prizes, rest, rom, route, store, swords, sync, title, ui, voyage, ways, where, zebes)
 
 PLAYS = int(os.environ.get("SMZ3_PLAYS", 7))        # what the random player's dice begin with
 SOAK = float(sys.argv.pop(1)) if len(sys.argv) > 1 and sys.argv[1].replace(".", "").isdigit() else 20
@@ -6821,6 +6821,95 @@ class Eggs(unittest.TestCase):
         a.settings["fanfare"] = 0
         r.fallen = "aga1", time.monotonic() - 2
         self.assertEqual(self.feats(a, r, "z"), [])
+
+    def blades(self, a, r, *looks):
+        """looks: Link's sword at each -> the scenes that came, and the heads over them"""
+        seen, now = [], time.monotonic()
+        a.atlas.foe = lambda n: True
+        for n, which in enumerate(looks):
+            r.items = {"have": {"sword": which}}
+            for k in range(3):
+                a._blades(now + n + k / 10, r)
+                if a.feat:
+                    seen.append((a.feat.kind, a.feat.head))
+                    a.feat = None
+        return seen
+
+    def test_each_sword_has_its_scene(self):
+        a, s, r = screen()
+        now = time.monotonic()
+        tell = lambda item, head: a.blades.append((sync.News(head, item, head), now))
+        self.assertEqual(self.blades(a, r, 0, 1, 2), [])                    # none was announced
+        a.sharper = []
+        tell(swords.SWORD, "Mia found your")
+        self.assertEqual(self.blades(a, r, 2, 2), [])                       # the game hasn't given it yet
+        self.assertEqual(self.blades(a, r, 3, 3), [(3, "Mia found your")])
+        self.assertEqual(self.blades(a, r, 4), [])                          # the step comes first, then the news
+        tell(swords.SWORD, "You found")
+        self.assertEqual(self.blades(a, r, 4), [(4, "You found")])
+        tell(swords.SILVER, "You found")
+        self.assertEqual(self.blades(a, r, 4), [(5, "You found")])
+        r.loads += 1                                                        # a state was loaded
+        self.assertEqual(self.blades(a, r, 1), [])
+        r.loads += 1
+        tell(swords.SWORD, "You found")
+        self.assertEqual(self.blades(a, r, 3), [])
+        self.assertEqual(self.blades(a, r, 4), [(4, "You found")])
+        a.settings["fanfare"] = 0
+        tell(swords.SWORD, "You found")
+        self.assertEqual(self.blades(a, r, 1, 2), [])
+        self.assertEqual(a.blades, [])
+
+    def test_a_sword_without_pictures_gets_the_fanfare(self):
+        a, s, r = screen()
+        now = time.monotonic()
+        a.atlas.foe = lambda n: False
+        a.blades.append((sync.News("x", swords.SILVER, "You found"), now))
+        a._blades(now + 1, r)
+        self.assertIsNone(a.party)
+        a._blades(now + 6, r)
+        self.assertEqual((a.party[0].item, a.blades, a.feat), (swords.SILVER, [], None))
+
+    def test_the_hand_takes_him_once(self):
+        a, s, r = screen()
+        a.atlas.foe = lambda n: True
+        r._cross(None, "w", None, True)
+        first = r.grabbed
+        r._cross(None, "w", None, True)
+        self.assertEqual(r.grabbed, first)
+        a._hand(first + .1, r)
+        self.assertIsInstance(a.feat, swords.Grab)
+        a.feat = None
+        a._hand(first + .2, r)
+        self.assertIsNone(a.feat)
+        r._cross(None, "w", None, False)
+        self.assertIsNone(r.grabbed)
+
+    def test_the_game_tells_of_the_hand(self):
+        e, told = self.game(), []
+        e.data[0x10] = 7
+        e.data[0xE20 + 4], e.data[0xDD0 + 4] = where.HAND, 9
+        for does, held in ((0, 0), (1, 0), (0, 1), (1, 1), (2, 1)):
+            e.data[0xD80 + 4], e.data[0x2E4] = does, held
+            where.ask(e, game.GAME_FLAG, lambda side, *q: side == "w" and told.append(q[1]))
+        self.assertEqual(told, [False, False, False, True, True])
+
+    def test_the_scenes_draw_all_through(self):
+        for kind in range(1, 7):
+            f = swords.Scene(0, kind, "You found") if kind < 6 else swords.Grab(0)
+            lasts = getattr(f, "LASTS", swords.LASTS)
+            for n in range(int((lasts + 1) * 15)):
+                c = ui.Canvas()
+                self.assertEqual(f.draw(c, n / 15, True, None), n / 15 < lasts + swords.OPENS)
+                for o in c.ops:
+                    if o[0] == "i" and o[1].startswith("sw.") and o[1][3:] in swords.pack():
+                        what = swords.pack()[o[1][3:]]
+                        x, y, w, h = o[2:6] if not isinstance(o[2], tuple) else o[2]
+                        self.assertLessEqual(x + w, what["size"][0] * len(what["frames"]), o)
+                        self.assertLessEqual(y + h, what["size"][1] * 2, o)
+            f = swords.Scene(0, kind, "") if kind < 6 else swords.Grab(0)
+            f.close(1)
+            self.assertFalse(f.draw(ui.Canvas(), 1 + swords.OPENS, True, None))
 
     def test_prizes_from_a_state_are_no_news(self):
         a, s, r = screen()

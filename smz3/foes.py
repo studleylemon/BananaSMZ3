@@ -20,7 +20,7 @@ NAMES = {"kraid": "Kraid", "phantoon": "Phantoon", "draygon": "Draygon", "ridley
          "vitty": "Vitreous", "trinexx": "Trinexx", "ganon": "Ganon"}
 METROID = "kraid", "phantoon", "draygon", "ridley", "mb"
 CAMP = "camp", "hobo", "fire"       # (the sleeper under the bridge: camp.py)
-FILES = tuple(NAMES) + ("camp", "rays", "heads")
+FILES = tuple(NAMES) + ("camp", "rays", "heads", "swords")
 # for the maps of the dungeons, out of the first picture of each: the square with its head (left, top, how large)
 HEADS = {"armos": (29, 28, 32), "lanmo": (128, 0, 16), "moldorm": (30, 33, 32), "aga1": (0, 0, 32), "helma": (31, 78, 48),
          "arrghus": (0, 0, 54), "mothula": (0, 4, 64), "blind": (12, 1, 32), "khold": (0, 14, 32), "vitty": (26, 0, 32),
@@ -235,6 +235,9 @@ def camp(z3):
 
 def pictures(name, z3, sm):
     """what the file of that name holds"""
+    if name == "swords":
+        from . import swords
+        return swords.pictures(z3)
     if name == "lanmo":
         return {"foe.lanmo": make(name, z3, sm), "snake": snake(z3)}
     return {"heads": heads(z3)} if name == "heads" else rays() if name == "rays" else camp(z3) if name == "camp" else {"foe." + name: make(name, z3, sm)}
@@ -623,19 +626,19 @@ class Feat:
             c.image("prizes", (cells[0] * 18, 0, 18, 18), round(x - big / 2), round(y - big / 2), big, big)
 
     @staticmethod
-    def _name(c, fanfare, mapmaker, name, which, table):
+    def _name(c, fanfare, mapmaker, name, which, table, y=391):
         own = fanfare._own(name, which, table, 590)
         if not own:
             size = next((n for n in range(44, 18, -2) if ui.width(name, n, 1) <= 600), 18)
-            return c.mid(320, 360, 62, name, size, ui.INK, 1, "c")
+            return c.mid(320, y - 31, 62, name, size, ui.INK, 1, "c")
         k, lines = own
         tall = mapmaker.CELL[which][1] * k
         for n, s in enumerate(lines):
-            x, y = round(320 - k * fanfare._wide(s, table) / 2), 391 + round((n - len(lines) / 2) * tall)
+            x, top = round(320 - k * fanfare._wide(s, table) / 2), y + round((n - len(lines) / 2) * tall)
             for ch in s:
                 if ch == " ":
                     x += 5 * k
                     continue
                 at, w = table[ch]
-                c.image("map.text." + which, (at, 0, w, tall // k), x, y, w * k, tall)
+                c.image("map.text." + which, (at, 0, w, tall // k), x, top, w * k, tall)
                 x += (w - 1) * k

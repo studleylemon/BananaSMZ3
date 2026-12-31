@@ -14,7 +14,7 @@ import zlib
 from . import emu as emu_mod
 from . import (
     battery, bird, border, camp, credits, fanfare, finale, foes, folk, game, glass, hands, hints, hotkeys, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, pond, prizes, qr, rest,
-    rom, route, summary, sync, title, tour, ui, voyage, where)
+    rom, route, summary, swords, sync, title, tour, ui, voyage, where)
 from .ui import (BLACK, BLUE, BOTH, DARK, DIM, FAINT, GOLD, GREEN, H, INK, LINE, METROID, ORANGE, PANEL, RAISED, RED,
                  W, ZELDA)
 
@@ -88,6 +88,10 @@ class App:
         self.feat = None                    # foes.Feat: what they won, all over the panel
         self.ported = None                  # the room whose game the mirror's portal was drawn from
         self.magic = []                     # folk.Magic, as fairies heal Link
+        self.blades = []                    # the swords and silver arrows still to be shown: (sync.News, since when)
+        self.blade = None                   # Link's sword as it was last seen: (the room, its loaded states, which)
+        self.caught = None                  # when the hand last had him: sync.Room.grabbed
+        self.sharper = []                   # each step up since then: (which, when)
         self.pond = None                    # pond.Pond: they are by the catfish
         self.fished = False                 # he was there, and swam away
         self.angled = None                  # the room whose game he was drawn from
@@ -378,7 +382,10 @@ class App:
                 now - r.handed[1] < 6                   # (he holds it out himself)
             if not given and self.settings["fanfare"] and self.game_up and isinstance(self.screen, RoomScreen) and \
                     isinstance(self.news_text, sync.News) and len(news) < fanfare.MANY:
-                self.party, self.news_until = (self.news_text, now), now + fanfare.LASTS     # (one after the other)
+                if self.news_text.item in (swords.SWORD, swords.SILVER) and self.news_text.mine and self.atlas.foes:
+                    self.blades.append((self.news_text, now))
+                else:
+                    self.party, self.news_until = (self.news_text, now), now + fanfare.LASTS     # (one after the other)
         stuck = self.stuck(r)
         if stuck != self.was_stuck:
             self.was_stuck, self.dirty = stuck, True            # (the button on the Items page)
@@ -398,6 +405,8 @@ class App:
         self._pane(now, r)
         self._foes(now, r)
         self._camp(now, r)
+        self._blades(now, r)
+        self._hand(now, r)
         self._pond(now, r)
         self._heal(now, r)
         if r and r.portal and r.people and self.game_up and self.ported is not r:
@@ -490,6 +499,47 @@ class App:
         if won and not metroid and name is None and up.side == "s":
             self.feat.metroid = True
         up.fallen, self.dirty = None, True
+
+    def _blades(self, now, r):
+        """a scene of its own for each sword, once the game has given it to Link, and for the silver arrows"""
+        if not r or not self.game_up or not self.settings["fanfare"]:
+            self.blades, self.blade, self.sharper = [], None, []
+            return
+        which = ((r.items or {}).get("have") or {}).get("sword")
+        if which is not None:
+            was, self.blade = self.blade, (r, r.loads, which)
+            if not was or was[:2] != self.blade[:2]:        # (a state was loaded: that is no step up)
+                self.sharper = []
+            elif was[2] < which <= 4:
+                self.sharper += [(n, now) for n in range(was[2] + 1, which + 1)]
+        self.sharper = [s for s in self.sharper if now - s[1] < 20]
+        self.blades = [b for b in self.blades if now - b[1] < swords.WAITS]
+        if not self.blades or self.feat or self.voyage or self.launch or self.party or not isinstance(self.screen, RoomScreen):
+            return
+        there = self.atlas.foe(swords.FILE)
+        for b in self.blades:
+            silver = b[0].item == swords.SILVER
+            since = b[1] if silver else max(b[1], self.sharper[0][1]) if self.sharper else now
+            if not there and now - since > 5:               # (it has no pictures: the fanfare any item gets)
+                self.blades.remove(b)
+                self.sharper = self.sharper[not silver:]
+                self.party, self.news_until = (b[0], now), now + fanfare.LASTS
+                return
+            if there and (silver or self.sharper):
+                self.blades.remove(b)
+                self.feat, self.dirty = swords.Scene(now, 5 if silver else self.sharper.pop(0)[0], b[0].head), True
+                return
+
+    def _hand(self, now, r):
+        """the hand that takes Link back to where he came in"""
+        on = r and self.game_up and self.settings["voyage"]
+        if on and r.gates and r.gates[0] in swords.ROOMS:
+            self.atlas.foe(swords.FILE)                         # (there before the hand is)
+        at = r.grabbed if on else None
+        if at is None or at == self.caught or now - at > 1 or self.feat or self.voyage or self.launch or self.party or \
+                not isinstance(self.screen, RoomScreen) or not self.atlas.foe(swords.FILE):
+            return
+        self.caught, self.feat, self.dirty = at, swords.Grab(at), True
 
     def _pond(self, now, r):
         """the catfish in his pond, over the lower part of the map"""

@@ -16,6 +16,7 @@ HOLDS, WALKS = (0xE461, 0xE57B), (0xE4C1, 0xE559)       # where its script is me
 OVER, PICK = "Game over", "Choose where to start"
 CHOICE = 0x7E1CE8, 1               # which line the arrow is at, there: the house, the Sanctuary, the old man's cave on the mountain
 STARTS = (0, 139, 175), (0, 117, 67), (0, 104, 47), (1, 127.5, 102.5)       # those on the worlds, and the Pyramid, where nobody asks
+HAND = 0x90                         # the one that comes from the ceiling
 GATES = 0x7E068C, 2                 # which doors of the room are open
 # the floors that can be bombed: what the first tile of each does, by its room
 CRACKED = {int(r): (0x7F2000 + (g[2] + 1) * 64 + g[1] + 1, 1) for r, those in PLACES["gates"].items() for g in those if g[0] == 99}
@@ -52,7 +53,7 @@ def ask(emu, flag, tell=None):
     tell: hears it too, before anybody is in sight there, and which of Zelda's worlds is about: tell("z", 1, whether
     they are in the Dark World, or None); tell("s", None, the room they leave by its elevator, or the door they
     are in, as zebes.RIDES has them, or None); before that tell("b", None, whether a boss keeps them waiting);
-    tell("f", None, whether the flute's bird is on its way to where they chose); tell("p", None, one of STARTS as they choose it, until they are there); tell("m", None, where on the Light World the mirror's portal is, or None); tell("d", None, (the room, which of its doors are open, whether its floor is bombed)); tell("c", None, the catfish as pond.Pond.step() takes it); tell("n", None, whether any of folk.KINDS is
+    tell("f", None, whether the flute's bird is on its way to where they chose); tell("p", None, one of STARTS as they choose it, until they are there); tell("m", None, where on the Light World the mirror's portal is, or None); tell("d", None, (the room, which of its doors are open, whether its floor is bombed)); tell("c", None, the catfish as pond.Pond.step() takes it); tell("w", None, whether the hand from the ceiling has Link); tell("n", None, whether any of folk.KINDS is
     there); tell("h", None, (how much of Link's hearts is still to fill, how many fairies there are, whether the great one is,
     whether he is dying)); tell("y", None, whether it would come if
     it was called now); tell("g", None, glass.look()); and
@@ -96,6 +97,8 @@ def ask(emu, flag, tell=None):
             at = CRACKED.get(room)
             tell("d", None, (room, struct.unpack("<H", got[GATES])[0], bool(at) and emu.read(*at) != b"\x62"))
         things = got[bosses.SPRITES]
+        tell("w", None, not game[0] and b[0] == 7 and bool(got[hands.FROZEN][0]) and
+             any(things[0xA0 + i] == HAND and things[0x50 + i] and things[i] for i in range(16)))
         tell("c", None, [(i, things[i], things[0x40 + i], things[0x70 + i]) for i in range(16) if things[0x50 + i] and
                          things[0xA0 + i] == pond.KIND] if not game[0] and (b[0] == 9 and not b[1] or b[0] == 0x0E) and not b[0x0B] and
              b[0x7A] == pond.AREA else None)

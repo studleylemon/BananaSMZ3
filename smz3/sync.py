@@ -40,10 +40,11 @@ def whose(name):
 
 
 class News(str):
-    """an item on its way, as the status line has it. item: its number; head: what the fanfare says above its name"""
-    def __new__(cls, text, item, head):
+    """an item on its way, as the status line has it. item: its number; head: what the fanfare says above its name;
+    mine: it is for this player"""
+    def __new__(cls, text, item, head, mine=True):
         self = super().__new__(cls, text)
-        self.item, self.head = item, head
+        self.item, self.head, self.mine = item, head, mine
         return self
 
 
@@ -118,6 +119,7 @@ class Room:
         self.meets = False                  # somebody is in the room
         self.hearts, self.healed = None, None       # as where.ask() tells it; the fairy that healed them, and when
         self.gates = None                   # the doors of the room they are in: (which, those open, whether its floor is bombed)
+        self.grabbed = None                 # since when the hand from the ceiling has them
         self.fish = None                    # the catfish, as where.ask() tells it
         self.portal = None                  # where the mirror's portal is on the Light World
         self.starts = None                  # where they are about to begin in Zelda: (world, x, y), one of where.STARTS
@@ -368,7 +370,7 @@ class Room:
             text, head = "%s found your %s" % (self.name(e["from"]), item), self.name(e["from"]) + " found your"
         else:
             text, head = "You found %s %s" % (whose(self.name(e["to"])), item), "Sent to " + self.name(e["to"])
-        self.news.append(News(text, e["item"], head))
+        self.news.append(News(text, e["item"], head, e["to"] == self.world))
 
     def _owe(self):
         """New items for this player onto the end of the delivery list, whose order never changes."""
@@ -436,7 +438,7 @@ class Room:
         self.resting = self.crossing = self.about = self.place = self.ride = self.leapt = None
         self.leap, self.menu_at, self.idles, self.entered = False, None, False, 0
         self.flies = self.calls = self.meets = False
-        self.hearts = self.healed = self.starts = self.portal = self.fish = self.gates = None
+        self.hearts = self.healed = self.starts = self.portal = self.fish = self.grabbed = self.gates = None
         self.hand = None
         self.game_error = ""
         self.trouble_at = 0.0
@@ -737,6 +739,9 @@ class Room:
             if more != self.gates:
                 self.gates = more
                 self.changed()
+            return
+        if side == "w":
+            self.grabbed = more and (self.grabbed or time.monotonic()) or None
             return
         if side == "c":
             self.fish = more
