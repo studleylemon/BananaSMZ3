@@ -20,7 +20,12 @@ NAMES = {"kraid": "Kraid", "phantoon": "Phantoon", "draygon": "Draygon", "ridley
          "vitty": "Vitreous", "trinexx": "Trinexx", "ganon": "Ganon"}
 METROID = "kraid", "phantoon", "draygon", "ridley", "mb"
 CAMP = "camp", "hobo", "fire"       # (the sleeper under the bridge: camp.py)
-FILES = tuple(NAMES) + ("camp", "rays")
+FILES = tuple(NAMES) + ("camp", "rays", "heads")
+# for the maps of the dungeons, out of the first picture of each: the square with its head (left, top, how large)
+HEADS = {"armos": (29, 28, 32), "lanmo": (19, 77, 16), "moldorm": (30, 33, 32), "aga1": (0, 0, 32), "helma": (31, 78, 48),
+         "arrghus": (0, 0, 54), "mothula": (0, 4, 64), "blind": (12, 1, 32), "khold": (0, 14, 32), "vitty": (26, 0, 32),
+         "trinexx": (56, 96, 32)}
+HEAD = 34                           # their size here, with a dark edge
 RAYS, STEPS = (160, 120), 8         # behind what they won: its size; how many pictures until it is as it was
 LIGHTS = 12                         # and those of the light under the bridge
 
@@ -79,8 +84,9 @@ def _planes(d):
              for k in range(7, -1, -1)] for y in range(0, 16, 2)]
 
 
-def make(name, z3, sm):
-    """out of the two games as they are -> (w, h, RGBA): the pictures of one side by side; below them, as in a mirror"""
+def make(name, z3, sm, most=None):
+    """out of the two games as they are -> (w, h, RGBA): the pictures of one side by side; below them, as in a mirror.
+    most: only so many of them"""
     what, zelda = recipes()[name], name not in METROID
     place = lambda a: (a >> 16 & 0x7F) << 15 | a & 0x7FFF
     rom = z3 if zelda else sm
@@ -96,7 +102,8 @@ def make(name, z3, sm):
         elif isinstance(c, int):
             c = struct.unpack_from("<15H", rom, place(c))
         inks.append([None] + [_rgb(v) + b"\xff" for v in c])
-    tiles, (w, h), n = {}, what["size"], len(what["frames"])
+    frames = what["frames"][:most]
+    tiles, (w, h), n = {}, what["size"], len(frames)
     rows = [bytearray(w * n * 4) for _ in range(h)]
 
     def tile(src, t, turn, ink):
@@ -111,7 +118,7 @@ def make(name, z3, sm):
             px = _planes(sheets[src][t * 32:t * 32 + 32])
         px = px[::-1] if turn & 2 else px
         return [[inks[ink][v] for v in (row[::-1] if turn & 1 else row)] for row in px]
-    for k, f in enumerate(what["frames"]):
+    for k, f in enumerate(frames):
         for i in range(0, len(f), 6):
             x, y, key = f[i], f[i + 1], tuple(f[i + 2:i + 6])
             px = tiles.get(key)
@@ -128,6 +135,30 @@ def make(name, z3, sm):
         px = memoryview(row).cast("I")
         other += [struct.pack("<%dI" % w, *px[k * w:k * w + w].tolist()[::-1]) for k in range(n)]
     return w * n, h * 2, b"".join(rows) + b"".join(other)
+
+
+def heads(z3):
+    """HEADS side by side, and gray below for those who are beaten: (w, h, RGBA)"""
+    n, rows = HEAD - 2, [bytearray() for _ in range(HEAD * 2)]
+    for name, (left, top, size) in HEADS.items():
+        w, h, px = make(name, z3, None, 1)
+        h //= 2
+
+        def spot(x, y):                 # (as much as it covers of each of the square's own)
+            x0, x1, y0, y1 = (v * size // n for v in (x, x + 1, y, y + 1))
+            all_ = [(a, b) for b in range(y0, max(y1, y0 + 1)) for a in range(x0, max(x1, x0 + 1))]
+            got = [px[i:i + 3] for i in (((b + top) * w + a + left) * 4 for a, b in all_
+                                         if 0 <= a + left < w and 0 <= b + top < h) if px[i + 3]]
+            return tuple(sum(c[k] for c in got) // len(got) for k in range(3)) if len(got) * 2 >= len(all_) else None
+        cell = {(x, y): spot(x, y) for y in range(n) for x in range(n)}
+        for y in range(HEAD):
+            for x in range(HEAD):
+                p = cell.get((x - 1, y - 1))
+                edge = any(cell.get((x - 1 + a, y - 1 + b)) for a in (-1, 0, 1) for b in (-1, 0, 1))
+                v = p and (p[0] * 19 + p[1] * 37 + p[2] * 7) // 100
+                for row, c in ((rows[y], p), (rows[HEAD + y], p and (v, v, v))):
+                    row += bytes(c) + b"\xff" if c else b"\x0b\x11\x16\xff" if edge else b"\0\0\0\0"
+    return HEAD * len(HEADS), HEAD * 2, b"".join(rows)
 
 
 def rays():
@@ -189,7 +220,7 @@ def camp(z3):
 
 def pictures(name, z3, sm):
     """what the file of that name holds"""
-    return rays() if name == "rays" else camp(z3) if name == "camp" else {"foe." + name: make(name, z3, sm)}
+    return {"heads": heads(z3)} if name == "heads" else rays() if name == "rays" else camp(z3) if name == "camp" else {"foe." + name: make(name, z3, sm)}
 
 
 # ---- the fight ---------------------------------------------------------------

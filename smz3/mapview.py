@@ -56,6 +56,16 @@ def ids_of(area):
     return [i for q in PLACES["s"] if q[0] == area for i in q[4]]
 
 
+# who waits in the dungeons: place -> (floor, one of foes.HEADS, where; or what they leave there: one of game.LOCATIONS)
+LAIRS = {"Eastern Palace": ((1, "armos", 364),), "Desert Palace": ((2, "lanmo", 370),), "Tower of Hera": ((5, "moldorm", 376),),
+         "Castle Tower": ((5, "aga1", (143.5, 107.5)),), "Palace of Darkness": ((0, "helma", 390),),
+         "Swamp Palace": ((1, "arrghus", 400),), "Skull Woods": ((0, "mothula", 408),), "Thieves' Town": ((1, "blind", 416),),
+         "Ice Palace": ((0, "khold", 424),), "Misery Mire": ((1, "vitty", 432),), "Turtle Rock": ((0, "trinexx", 444),),
+         "Ganon's Tower": ((0, "armos", (175.5, 173.5)), (4, "lanmo", (143.5, 175.5)), (6, "moldorm", (208, 157)),
+                           (7, "aga1", (143.5, 107.5)))}
+_BEATEN = {"Castle Tower": "agahnim", "Ganon's Tower": "ganon2"}
+
+
 def ids_in(place):
     return [i for f in where.floors(place) for q in f["i"] for i in q[3]]
 
@@ -210,6 +220,7 @@ class Atlas:
         for n, p in d.items():
             self.app.backend.image(n, *p)
         self.kin[file] = tuple(d)
+        self.app.dirty = self.app.dirty or file == "heads"
         self.kin.move_to_end(file)
         for old in [f for f in self.kin if f in foes.NAMES][:-2]:       # (one, and the one before)
             for n in self.kin.pop(old) or ():
@@ -2018,6 +2029,7 @@ class MapView:
             at = lambda a, b: (ox + a * t, oy + b * t)
             self._ways(c, f, at)
             self._marks(c, [at(i[0], i[1]) + (i[2], i[3], None) for i in f["i"]], big=True)
+            self._lairs(c, f, at, t)
             return at
         if self.zoom:
             at = self._map(c, ("in", self.inside, self.floor), own, middle, t, (bx + bw, by + bh),
@@ -2045,6 +2057,29 @@ class MapView:
                     c.hit("floor:%d" % i, edge, low - (i + 1) * each, 56, each, lambda i=i: self.pick_floor(i))
                 c.on_top(lambda c: self._floors(c, floors, edge, low, each))
             self.bar = tower
+
+    def _lairs(self, c, f, at, t):
+        """the bosses of a floor, each beside the chest it leaves, where that shows: gray once beaten.
+        t: pixels a tile"""
+        size = foes.HEAD if t > 1.7 else 26         # (the rooms are small there)
+        app, have = self.app, (self.room.items or {}).get("have") or {}
+        for floor, name, spot in LAIRS.get(self.inside, ()):
+            if floor != self.floor or not app.atlas.foe("heads"):
+                continue
+            chest = isinstance(spot, int) and next(i for i in f["i"] if spot in i[3])
+            x, y = map(round, at(*(chest[:2] if chest else spot)))
+            if chest and any(m[2] == chest[2] for m in self.marked):
+                x += (size // 2 + 13) * (1 if name == "moldorm" else -1)      # (his has a hole on the other side)
+            # (those of old are there again whenever one comes back)
+            dead = spot in self.done if chest else name == "aga1" and bool(have.get(_BEATEN[self.inside]))
+            r = size // 2
+            if not self._seen(c, x, y, r):
+                continue
+            c.image("heads", (list(foes.HEADS).index(name) * foes.HEAD, foes.HEAD * dead, foes.HEAD, foes.HEAD), x - r, y - r,
+                    size, size, size != foes.HEAD)
+            who = foes.NAMES[name][0].upper() + foes.NAMES[name][1:]
+            c.hit("lair:" + name, x - 15, y - 15, 30, 30, lambda who=who, dead=dead: self.tell(
+                who + (", beaten" if dead else "")), near=True)
 
     def _owned(self):
         """what they have of this dungeon's own: [(icon, its name, whether they have it)]"""

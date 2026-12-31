@@ -24,7 +24,7 @@ import tidy  # noqa: F401  (its temporary files go when it ends)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from smz3 import (  # noqa: E402
-    app, battery, bird, border, camp, credits, device, emu, ending, fanfare, finale, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
+    app, battery, bird, border, camp, credits, device, emu, ending, fanfare, finale, foes, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
     players, prizes, rest, rom, route, store, sync, title, ui, voyage, ways, where, zebes)
 
 PLAYS = int(os.environ.get("SMZ3_PLAYS", 7))        # what the random player's dice begin with
@@ -6341,6 +6341,41 @@ class Eggs(unittest.TestCase):
         tap(a, "yes")
         until(a, lambda: flew)
         self.assertEqual(flew, [3])
+
+    def test_who_waits_in_the_dungeons(self):
+        a, s, r = screen(map_show=1)
+        a.atlas.foe = lambda n: True
+        s.map.game("z")
+
+        def look(place, floor, done=(), show=1, **have):
+            """-> {who: (where in the picture, the middle on the panel, whether gray)}, and the marks' places"""
+            r.items = {"game": "z3", "done": set(done), "have": have}
+            a.settings["map_show"] = show
+            s.map.open(place)
+            s.map.floor, a.dirty = floor, True
+            a.tick(0)
+            names = list(foes.HEADS)
+            return {names[o[2] // foes.HEAD]: (o[6] + o[8] / 2, o[7] + o[9] / 2, o[3] > 0)
+                    for o in a.canvas.ops if o[:2] == ("i", "heads")}, {m[2]: m[:2] for m in s.map.marked}
+        for place, rows in mapview.LAIRS.items():
+            for floor, name, spot in rows:
+                got, marks = look(place, floor)
+                self.assertEqual(list(got), [name], place)
+                self.assertFalse(got[name][2])
+                if isinstance(spot, int):                       # beside the chest, on its floor, and not over it
+                    chest = next(i[2] for i in where.floors(place)[floor]["i"] if spot in i[3])
+                    self.assertTrue(20 <= abs(got[name][0] - marks[chest][0]) <= 32, place)
+                    self.assertAlmostEqual(got[name][1], marks[chest][1], delta=1)
+                    got, _ = look(place, floor, [spot])
+                    self.assertTrue(got[name][2])               # beaten
+        self.assertEqual(look("Eastern Palace", 0)[0], {})
+        self.assertTrue(look("Castle Tower", 5, agahnim=1)[0]["aga1"][2])
+        self.assertFalse(look("Ganon's Tower", 7, agahnim=1)[0]["aga1"][2])
+        self.assertTrue(look("Ganon's Tower", 7, ganon2=1)[0]["aga1"][2])
+        tap(a, "lair:aga1")
+        self.assertEqual(a.note_text, "Agahnim, beaten")
+        there = look("Ice Palace", 0)[0]["khold"][0]
+        self.assertGreater(look("Ice Palace", 0, [424], 0)[0]["khold"][0], there)       # the chest doesn't show: in its place
 
     def test_the_way_under_the_bridge(self):
         """the numbers are the game's own, from a swim there and back"""

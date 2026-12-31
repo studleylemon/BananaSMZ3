@@ -223,6 +223,7 @@ def read_items(mem, checks=None, saved=False):
                 shield=min(b(0x5A), 3), mail=min(b(0x5B), 2), bottle=sum(1 for i in range(4) if b(0x5C + i)),
                 magic=1 if b(0x7B) else 0, hearts=b(0x6C) // 8, pieces=b(0x6B),
                 pendants=bin(b(0x74) & 7).count("1"), crystals=bin(b(0x7A) & 0x7F).count("1"),
+                ganon2=f0[0x2DB] >> 5 & 1,              # (his bat broke into the pyramid: Agahnim is beaten in the tower)
                 agahnim=int(bool(f0[0x41] & 8) or f3c0[5] >= 3), pendant_bits=b(0x74) & 7, crystal_bits=b(0x7A) & 0x7F)
     bigkeys = b(0x66) | b(0x67) << 8
     have["bigkeys"] = [d for d, bit in DUNGEONS if bigkeys >> bit & 1]
