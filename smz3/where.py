@@ -10,6 +10,8 @@ SPECIAL = {0x80: (0, 10, 12)}       # the grove of the Master Sword; the others 
 WATERFALL = (0, 247, 37)
 FLAGS = 0x7ED828, 0xA8              # Super Metroid's bosses beaten (a byte an area) and, 0x88 on, doors opened
 BRIDGE = (0, 181, 178)              # where the hobo sleeps: the right half of the grove's screen
+ALLEY, STATUE = 0xC98E, 0xF0FF      # the Bowling Alley, and what sits there: it takes Samus in its hands and carries her down
+HOLDS, WALKS = (0xE461, 0xE57B), (0xE4C1, 0xE559)       # where its script is meanwhile (watched in the running game)
 OVER, PICK = "Game over", "Choose where to start"
 BEGINS = ()                         # read()'s answer while the game brings them into the world, out of its menu or on their way
 with open(os.path.join(os.path.dirname(__file__), "data", "doors.json")) as _f:
@@ -70,7 +72,18 @@ def ask(emu, flag, tell=None):
     at = read(lambda at, n: got[at, n], game == b"\0\0")
     if at and "room" in at and got[MORE[7]][0] and not got[MORE[8]][0] and not got[MORE[9]][0]:
         at["dark"] = True                       # (as the game's own lamp sees it)
+    if isinstance(at, dict) and at.get("id") == ALLEY:
+        ride = carried(got[bosses.ENEMY])
+        if ride:
+            at["ride"] = ride
     return at
+
+
+def carried(enemy):
+    """whether the statue has Samus, who can't move until it lets go: 2 while it walks, 1 while it stands, or 0. enemy: what
+    lies at bosses.ENEMY"""
+    kind, step = (struct.unpack_from("<H", enemy, at)[0] for at in (0, bosses.PICTURE))
+    return 0 if kind != STATUE or not HOLDS[0] <= step <= HOLDS[1] else 2 if WALKS[0] <= step <= WALKS[1] else 1
 
 
 def on_way(b):
@@ -91,7 +104,7 @@ def read(ram, in_z3):
     """(ask() adds "dark" where they see nothing: a dark room, no lamp and no torch lit)
     -> {"g": "z", "w": 0 or 1, "x", "y"} on a world's map (0..256), {"g": "z", "room", "door", "x", "y"}
     indoors (tiles of its 64x64; the door they came in by), {"g": "s", "a": area, "id": room, "x", "y"} on an area's map
-    (cells); OVER or PICK on those two screens; None: no game is being
+    (cells; ask() adds "ride", as carried() has it); OVER or PICK on those two screens; None: no game is being
     played; BEGINS; False: nothing to go by just now (a menu, a door, a text box)"""
     if in_z3:
         b = ram(0x7E0010, 0x92)

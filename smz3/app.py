@@ -1501,7 +1501,7 @@ class App:
         name, key = os.path.join(self.store.game_folder(room.guid), "players.pack"), str(room.g.get("rom_key")).encode()
         try:
             with open(name, "rb") as f:
-                if f.readline().strip() == b"1 " + key:
+                if f.readline().strip() == b"2 " + key:
                     return mapmaker.unpack(f.read())
         except (OSError, ValueError, struct.error, zlib.error):
             pass
@@ -1509,7 +1509,7 @@ class App:
         if d and room.g.get("rom_key"):
             try:
                 with open(name + ".new", "wb") as f:
-                    f.write(b"1 " + key + b"\n" + mapmaker.pack(d))
+                    f.write(b"2 " + key + b"\n" + mapmaker.pack(d))
                 os.replace(name + ".new", name)
             except OSError:
                 pass
@@ -3022,7 +3022,8 @@ class RoomScreen(Screen):
                 a.post(lambda: self.tell("bombs", text))
             if a.game_up and a.room is room and not room.race:
                 threading.Thread(target=run, daemon=True).start()
-        a.push(Ask(a, "Get 5 Power Bombs?", "For when you ran out and are stuck. The game gets them right away.", "Get 5", go))
+        a.push(Ask(a, "Get 5 Power Bombs?", "Whoops! Looks like you ran out of Power Bombs without the Morph Ball Bomb. "
+                   "Get 5 on the house.", "Get 5", go))
 
     def draw_things(self, c, have, metroid):
         """one game's items: its own menu, or plain tiles while that isn't drawn yet"""

@@ -9,6 +9,11 @@ SMALL = 2 / 3
 _HEAD, _BODY = (1, 0), (3, 1)           # Link from the front: (column, row) of 16x16 on his sheet
 _END = ((1, 2), 9), ((2, 0), 1)         # and with the Triforce, from behind: these, and how far down
 _MAILS, _SUITS = 0x1BD308, (0x9B9400, 0x9B9520, 0x9B9800)
+# the statue in the Bowling Alley while it carries Samus: a cell on the zoomed map and on the other, how much smaller it is there;
+# its tiles, its colours, and its pictures: it stands, then the eight of its walk, each with how long it shows (in 1/60 s)
+STATUE = ((50, 60), .66), ((34, 40), .42)
+_STONE, _GRAY, _STANDS = 0xACBE00, (0xAAE31D, 0xAAE33D), 0xAAE8E7
+_STRIDES = (0xAAEC49, 8), (0xAAE943, 11), (0xAAE9AE, 8), (0xAAEA1E, 6), (0xAAEA8E, 8), (0xAAEAFE, 11), (0xAAEB69, 8), (0xAAEBD9, 6)
 WHITE, CLEAR = b"\xff\xff\xff\xff", bytes(4)
 
 
@@ -206,10 +211,59 @@ def _sheet(rows, w, h, line=True):
     return w, h * len(rows), b"".join(out)
 
 
-def make(path):
-    """-> {name: (w, h, RGBA)}: me.z, me.s and, smaller, me.s-, and me.end for the last scene; nothing if the ROM isn't as expected"""
+def _statue(rom, at):
+    """one picture of it, as the game puts it together -> {(x, y): RGBA}, about its middle"""
+    tiles, inks = rom.sm(_STONE, 0x1200), [_colors(rom.sm(a + 2, 30)) for a in _GRAY]
+    n, out = rom.word(at), {}
+    if not 0 < n < 40:
+        raise ValueError("no pictures of the statue")
+    d = rom.sm(at + 2, n * 5)
+    for k in reversed(range(n)):
+        x, y, a = struct.unpack_from("<HbH", d, k * 5)
+        size, x, flip, over, ink = 1 + (x >> 15), (x & 511) - (x & 256) * 2, a >> 14 & 1, a >> 15, inks[(a >> 9 & 7) == 2]
+        for ty in range(size):
+            for tx in range(size):
+                t = (a & 511) - 256 + (size - 1 - ty if over else ty) * 16 + (size - 1 - tx if flip else tx)
+                if 0 <= t < 0x90:
+                    for j, line in enumerate(_tile(tiles, t * 32)):
+                        for i, v in enumerate(line):
+                            if v:
+                                out[x + tx * 8 + (7 - i if flip else i), y + ty * 8 + (7 - j if over else j)] = ink[v]
+    return out
+
+
+def stride(now):
+    """the row of its picture as it walks"""
+    t = now * 60 % sum(n for _, n in _STRIDES)
+    for row, (_, n) in enumerate(_STRIDES, 1):
+        t -= n
+        if t < 0:
+            break
+    return row
+
+
+def statue(path):
+    """-> {name: (w, h, RGBA)}: me.c and, smaller, me.c-; a row for each picture. Nothing if the ROM isn't as expected"""
+    out = {}
     try:
-        return _make(path)
+        with open(path, "rb") as f:
+            rom = _Rom(f)
+            all_ = [_statue(rom, at) for at in (_STANDS,) + tuple(at for at, _ in _STRIDES)]
+        for name, ((w, h), k) in zip(("me.c", "me.c-"), STATUE):
+            rows = []
+            for px in all_:
+                rows.append({(x + w // 2 + round(6 * k), y + h // 2 + round(2 * k)): c for (x, y), c in _smaller(px, k).items()})
+                time.sleep(.004)                                    # (the map goes on meanwhile)
+            out[name] = _sheet(rows, w, h)
+    except (ValueError, IndexError, struct.error):
+        return {}
+    return out
+
+
+def make(path):
+    """-> {name: (w, h, RGBA)}: me.z, me.s and, smaller, me.s-, me.end for the last scene, and statue(); nothing if the ROM isn't as expected"""
+    try:
+        return dict(_make(path), **statue(path))
     except (ValueError, IndexError, struct.error):
         return {}
 

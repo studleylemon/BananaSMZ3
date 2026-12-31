@@ -1458,7 +1458,12 @@ class MapView:
             big = s[2] * (3 if zoom and app.players else 2) // 2
             c.image("glyphs", s, x - big // 2, y - big // 2, big, big)
             app.animate()
-            if app.players:                     # (they come with the game)
+            ride = sm and key and (self.room.where or {}).get("ride")
+            if app.players and ride and app.backend.has_image("me.c"):      # the statue has her: it is what goes about
+                (cw, ch), _ = players.STATUE[not zoom]
+                line = players.stride(app.now) if ride == 2 else 0
+                c.image("me.c" if zoom else "me.c-", (0, line * ch, cw, ch), x - cw // 2, y - ch // 2, cw, ch)
+            elif app.players:                   # (they come with the game)
                 c.image(name, (0, row * h, w, h), x - w * k // 2, y - h * k // 2, w * k, h * k)
         c.on_top(draw)
 

@@ -5228,11 +5228,11 @@ class Maps(unittest.TestCase):
             self.assertEqual(len(px), w * h * 4)
             self.assertGreater(len({px[i:i + 4] for i in range(0, len(px), 4)}), 3)
         path = os.path.join(tempfile.mkdtemp(), "x.sfc")
-        for data, names in ((bytes(rom.merge(sm, z3)), {"me.end", "me.z", "me.s", "me.s-"}), (bytes(6 << 20), set())):
+        for data, names in ((bytes(rom.merge(sm, z3)), {"me.end", "me.z", "me.s", "me.s-", "me.c", "me.c-"}), (bytes(6 << 20), set())):
             with open(path, "wb") as f:
                 f.write(data)
             d = players.make(path)
-            self.assertEqual(set(d), names)             # Link and Samus; nothing out of an empty ROM
+            self.assertEqual(set(d), names)             # Link, Samus, the statue; nothing out of an empty ROM
             for w, h, px in d.values():
                 self.assertEqual(len(px), w * h * 4)
                 self.assertGreater(len({px[i:i + 4] for i in range(0, len(px), 4)}), 20)
@@ -5696,6 +5696,58 @@ class Hints(unittest.TestCase):
         self.assertEqual(r.page, 0)
 
 
+class Statue(unittest.TestCase):
+    """the Bowling Alley's statue is the player's mark while it carries Samus"""
+    def ask(self, step, kind=0xF0FF, room=0xC98E, state=8):
+        ram = bytearray(0x20000)
+        for at, v in ((0x998, state), (0x79B, room), (0xF78, kind), (0xF92, step), (0xAF6, 0x4AC), (0xAFA, 0x16A)):
+            struct.pack_into("<H", ram, at, v)
+        ram[0x79F] = 3
+        e = types.SimpleNamespace(sram_parts=lambda at, n: [(0x1000000 + at, n)], read_all=lambda parts: {
+            (at, n): b"\xff\xff" if at >= 0x1000000 else bytes(ram[at - 0x7E0000:at - 0x7E0000 + n]) for at, n in parts})
+        return where.ask(e, game.GAME_FLAG)
+
+    def test_when_it_has_her(self):
+        """by its script, as it was seen in the running game: from her first moment in its hands to the last without control"""
+        for step, ride in ((0xE45F, None), (0xE461, 1), (0xE46B, 1), (0xE4C1, 2), (0xE527, 2), (0xE559, 2), (0xE55B, 1),
+                           (0xE57B, 1), (0xE57D, None)):
+            self.assertEqual(self.ask(step).get("ride"), ride, hex(step))
+        self.assertNotIn("ride", self.ask(0xE4C1, kind=0xE8FF))
+        self.assertEqual(self.ask(0xE4C1, state=0x13), where.OVER)
+        self.assertNotIn("ride", self.ask(0xE4C1, room=0xB1E5))         # (its brother in Lower Norfair only drains the acid)
+
+    def test_the_mark_on_the_map(self):
+        a, s, r = screen()
+        a.players = True
+        at = route.ROOMS[0xC98E]
+        here = {"g": "s", "a": 3, "id": 0xC98E, "x": at["x"] + 2, "y": at["y"] + 1}
+
+        def marks(zoom, **more):
+            r.where = dict(here, **more)
+            s.map.view = "s"
+            s.map.set_zoom(zoom)
+            a.dirty = True
+            a.tick(0)
+            return [o for o in a.canvas.over() if o[0] == "i" and o[1].startswith("me.")]
+        with unittest.mock.patch.object(a.backend, "has_image", lambda name: True, create=True):
+            for zoom, end in ((True, ""), (False, "-")):
+                self.assertEqual([o[1] for o in marks(zoom)], ["me.s" + end])
+                still, = marks(zoom, ride=1)
+                self.assertEqual((still[1], still[3]), ("me.c" + end, 0))
+                walks, = marks(zoom, ride=2)
+                (w, h), _ = players.STATUE[not zoom]
+                self.assertEqual((walks[1], walks[4:6], walks[8:10]), ("me.c" + end, (w, h), (w, h)))
+                self.assertIn(walks[3] // h, range(1, 9))
+                self.assertEqual([o[1] for o in marks(zoom)], ["me.s" + end])       # she is free again
+        with unittest.mock.patch.object(a.backend, "has_image", lambda name: False, create=True):
+            self.assertEqual([o[1] for o in marks(True, ride=2)], ["me.s"])         # no picture of it: as ever
+
+    def test_its_steps(self):
+        rows = [players.stride(n / 60 + .001) for n in range(66)]
+        self.assertEqual([rows.count(n) for n in range(1, 9)], [8, 11, 8, 6, 8, 11, 8, 6])
+        self.assertEqual(rows, sorted(rows))
+
+
 class PowerBombs(unittest.TestCase):
     """five more for who is stuck: game.add_power_bombs() and its button"""
     def emu(self, have, most, state=8, side=b"\xff\xff"):
@@ -5749,6 +5801,7 @@ class PowerBombs(unittest.TestCase):
         with unittest.mock.patch.object(game, "add_power_bombs", return_value=5) as add:
             s.more_bombs()
             self.assertFalse(add.called)                        # it asks first
+            self.assertIn("on the house", a.screen.body)
             a.screen.go()
             for _ in range(200):
                 a.tick(0)
