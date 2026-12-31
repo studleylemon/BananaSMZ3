@@ -5,6 +5,7 @@ import json
 import math
 import os
 import random
+import struct
 import zlib
 
 from . import game, icons, ui
@@ -17,6 +18,7 @@ WAITS = 600                             # so long the announced one may take unt
 ROOMS = 0x39, 0x49, 0x56, 0x57, 0x68, 0x8D    # where a hand waits in the ceiling
 SHINE, STEPS = (160, 120), 8
 FILE = "swords"
+HIS = "link", "side", "hold"          # the pictures of Link: players.py makes them of the player's own sprite
 UNDER = {"grove": b"\x31\x73\x31\xff"}
 _pack = None
 
@@ -34,6 +36,8 @@ def pictures(z3):
     from . import foes
     out = {}
     for name, what in pack().items():
+        if name in HIS:
+            what = dict(what, colors=[struct.unpack_from("<15H", z3, 0xDD308)])     # (the green mail's)
         w, h, px = foes.make(name, z3, None, what=what)
         if h == 320:                                            # (a place: once is enough, and nothing shines through)
             h, px = 160, b"".join(px[i:i + 4] if px[i + 3] else UNDER.get(name, b"\0\0\0\xff") for i in range(0, w * 160 * 4, 4))
@@ -78,9 +82,9 @@ class Scene:
     """as foes.Feat, in its place"""
     metroid = foe = None
 
-    def __init__(self, now, kind, head):
-        """kind: 1 to 4 a sword, 5 the silver arrows; head: what stands above its name"""
-        self.since, self.kind, self.head, self.shut = now, kind, head, None
+    def __init__(self, now, kind, head, own=None):
+        """own: which row of players.py's pictures of Link it takes, or None: the game's plain ones. kind: 1 to 4 a sword, 5 the silver arrows; head: what stands above its name"""
+        self.since, self.kind, self.head, self.shut, self.own = now, kind, head, None, own
         self.name = "Silver Arrows" if kind == 5 else game.TRACKER[0][3][kind - 1]
         r = random.Random(kind)
         self.gets = GETS[kind - 1]
@@ -120,11 +124,11 @@ class Scene:
         w, h = min(214 - x, -(-ui.W // s)), min(160 - y, -(-ui.H // s))
         c.image("sw." + name, (x, y, w, h), 0, 0, w * s, h * s)
 
-    @staticmethod
-    def _one(c, name, i, x, y, s, turned=False):
+    def _one(self, c, name, i, x, y, s, turned=False):
         """x, y: the middle of their feet"""
         w, h = pack()[name]["size"]
-        c.image("sw." + name, (i * w, h * turned, w, h), round(x - w * s / 2), round(y - h * s), w * s, h * s)
+        own = self.own is not None and name in HIS
+        c.image(("me." if own else "sw.") + name, (i * w, h * (turned + (2 * self.own if own else 0)), w, h), round(x - w * s / 2), round(y - h * s), w * s, h * s)
 
     @staticmethod
     def _icon(c, name, x, y, big):
@@ -358,62 +362,73 @@ class Scene:
 
 
 class Grab(Scene):
-    """the hand comes from the ceiling and takes Link, right as it does in the game; and where he came in, he falls out"""
-    LASTS = 4.75
+    """the hand comes from the ceiling and takes Link, right as it does in the game; and where he came in, he falls out. All of
+    it in the map's place, beneath what can be touched there"""
+    LASTS, S = 4.75, 4                      # (how large a pixel is)
+    FLOOR = 27, 57, 160, 32                 # a piece of the vault's bare floor, which goes on and on
+    DOOR = 27, 76, 160                      # and where he comes in: left, top, how wide
 
-    def __init__(self, now):
-        self.since, self.shut = now, None
+    def __init__(self, now, own=None):
+        self.since, self.own = now, own
 
-    def covers(self, now):
-        return self.shut is None and now - self.since < self.LASTS
+    def over(self, now):
+        return now >= self.since + self.LASTS + OPENS
 
-    def draw(self, c, now, cells, table):
-        t = now - self.since
-        shut = self.shut if self.shut is not None else self.since + self.LASTS
-        if now >= shut + OPENS:
-            return False
-        half = round(ui.H / 2 * min(ease((t + .05) / .15), 1 - ease((now - shut) / OPENS)))
+    def draw(self, c, box, now):
+        t, s, (left, top, wide, tall) = now - self.since, self.S, box
+        k = min(ease((t + .05) / .15), 1 - ease((t - self.LASTS) / OPENS))
+        half = round(tall / 2 * k)
         if half < 1:
-            return True
-        c.clip(0, ui.H // 2 - half, ui.W, 2 * half)
-        x, foot, s = 320, 408, 5
-        if t < 2.95:
-            jolt = (-5, 4, -3, 2)[int(t * 30) % 4] if .42 < t < .68 else 0
-            c.image("sw.vault", (0, 0, 214, 160), jolt, -jolt, 642, 480)
-            c.image("sw.dark", (0, 0, *SHINE), 0, 0, ui.W, ui.H)
-            down, up = min(1, t / .42) ** 2, max(0, min(1, (t - 1.05) / .75)) ** 2
-            wide = 60 + 130 * down * (1 - up)
-            for k, ink in ((1, "#1C2417"), (.7, "#0B0F0A")):    # its shadow
-                c.rect(round(x - wide * k / 2), round(foot - 11 * k), round(wide * k), round(20 * k), ink, 6)
-            shut_ = t >= .42
-            wriggle = 5 * math.sin(t * 34) if .6 < t < 1.8 else 0
-            if t < 2:
-                self._one(c, "hold" if shut_ else "link", 1 if shut_ else 0, x + wriggle, foot - 620 * up, s)
-                self._one(c, "hand", int(shut_), x + wriggle / 2, foot + 24 - 640 * (1 - down) - 620 * up, 9)
-            else:                                               # now it reaches for the panel itself
-                k = min(1, (t - 2) / .55) ** 2
-                size = 90 + 2700 * k
-                c.image("sw.hand", (24 * (k > .3), 0, 24, 24), round(x - size / 2), round(240 - size * .55), round(size), round(size))
-                dark = min(1, max(0, (t - 2.45) / .4))          # and it is dark in there
-                c.rect(0, 0, ui.W, round(240 * dark), ui.BLACK)
-                c.rect(0, ui.H - round(240 * dark), ui.W, round(240 * dark), ui.BLACK)
-        else:
-            u = t - 2.95
-            c.image("sw.vault", (0, 0, 214, 160), 0, 0, 642, 480)
-            fall = min(1, max(0, u - .15) / .85) ** 2
-            wide = 24 + 60 * fall
-            c.rect(round(x - wide / 2), foot - 8, round(wide), 14, "#141420", 5)
-            turn = int(u * 14) % 4 if fall < 1 else 4
-            name, i, flip = (("link", 0, 0), ("side", 8, 0), ("hold", 1, 0), ("side", 8, 1), ("hold", 1, 0))[turn]
-            self._one(c, name, i, x, foot - 560 * (1 - fall) - (10 * math.sin(math.pi * min(1, (u - 1) / .2)) if u > 1 else 0), s, flip)
-            v = (u - 1) / .5
-            if 0 < v < 1:                                       # dust
-                for n in range(10):
-                    side = 1 if n % 2 else -1
-                    size = round((14 - n // 2) * (1 - v))
-                    c.rect(round(x + side * (30 + (30 + n * 12) * v)), round(foot - 6 - n * 5 * v), size, size, ("#C8C0D8", "#8E88A8")[n // 2 % 2], 2)
-            k = 1 - ease(u / .3)                                # out of the dark again
-            c.rect(0, 0, ui.W, round(240 * k), ui.BLACK)
-            c.rect(0, ui.H - round(240 * k), ui.W, round(240 * k), ui.BLACK)
-        c.unclip()
-        return True
+            return
+        c.clip(left, top + tall // 2 - half, wide, 2 * half)
+        (self._takes if t < 2.95 else self._drops)(c, box, t, s)
+        c.clip(*box)
+
+    @staticmethod
+    def _shut(c, box, k):
+        """dark, from above and below"""
+        left, top, wide, tall = box
+        h = round(tall / 2 * k)
+        c.rect(left, top, wide, h, "#000000")
+        c.rect(left, top + tall - h, wide, h, "#000000")
+
+    def _takes(self, c, box, t, s):
+        left, top, wide, tall = box
+        x, foot = left + wide // 2, top + tall // 2 + 74
+        jolt = (-5, 4, -3, 2)[int(t * 30) % 4] if .42 < t < .68 else 0
+        fx, fy, fw, fh = self.FLOOR
+        for y in range(top - 12, top + tall + 12, fh * s):
+            c.image("sw.vault", (fx, fy, fw, fh), jolt, y - jolt, fw * s, fh * s)
+        c.image("sw.dark", (0, 0, *SHINE), left - 60, foot - round(.72 * 480), wide + 120, 720)
+        down, up = min(1, t / .42) ** 2, max(0, min(1, (t - 1.05) / .75)) ** 2
+        broad = 50 + 110 * down * (1 - up)
+        for k, ink in ((1, "#1C2417"), (.7, "#0B0F0A")):        # its shadow
+            c.rect(round(x - broad * k / 2), round(foot - 11 * k), round(broad * k), round(20 * k), ink, 6)
+        shut = t >= .42
+        wriggle = 5 * math.sin(t * 34) if .6 < t < 1.8 else 0
+        if t < 2:
+            self._one(c, "hold" if shut else "link", 1 if shut else 0, x + wriggle, foot - 420 * up, s)
+            self._one(c, "hand", int(shut), x + wriggle / 2, foot + 20 - 440 * (1 - down) - 420 * up, 7)
+            return
+        k = min(1, (t - 2) / .55) ** 2                          # now it reaches out of there
+        size = 90 + 2700 * k
+        c.image("sw.hand", (24 * (k > .3), 0, 24, 24), round(x - size / 2), round(top + tall / 2 - size * .55), round(size), round(size))
+        self._shut(c, box, min(1, max(0, (t - 2.45) / .4)))     # and it is dark in there
+
+    def _drops(self, c, box, t, s):
+        left, top, wide, tall = box
+        u, x, foot = t - 2.95, 320, top + 206
+        dx, dy, dw = self.DOOR
+        c.image("sw.vault", (dx, dy, dw, 160 - dy), 0, top, dw * s, (160 - dy) * s)
+        fall = min(1, max(0, u - .15) / .85) ** 2
+        broad = 24 + 50 * fall
+        c.rect(round(x - broad / 2), foot - 8, round(broad), 14, "#141420", 5)
+        name, i, flip = (("link", 0, 0), ("side", 8, 0), ("hold", 1, 0), ("side", 8, 1), ("hold", 1, 0))[int(u * 14) % 4 if fall < 1 else 4]
+        self._one(c, name, i, x, foot - 330 * (1 - fall) - (10 * math.sin(math.pi * min(1, (u - 1) / .2)) if u > 1 else 0), s, flip)
+        v = (u - 1) / .5
+        if 0 < v < 1:                                           # dust
+            for n in range(10):
+                side = 1 if n % 2 else -1
+                size = round((14 - n // 2) * (1 - v))
+                c.rect(round(x + side * (30 + (30 + n * 12) * v)), round(foot - 6 - n * 5 * v), size, size, ("#C8C0D8", "#8E88A8")[n // 2 % 2], 2)
+        self._shut(c, box, 1 - ease(u / .3))                    # out of the dark again

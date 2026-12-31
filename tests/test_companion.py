@@ -5530,7 +5530,8 @@ class Maps(unittest.TestCase):
             self.assertEqual(len(px), w * h * 4)
             self.assertGreater(len({px[i:i + 4] for i in range(0, len(px), 4)}), 3)
         path = os.path.join(tempfile.mkdtemp(), "x.sfc")
-        for data, names in ((bytes(rom.merge(sm, z3)), {"me.end", "me.z", "me.s", "me.s-", "me.c", "me.c-"}), (bytes(6 << 20), set())):
+        for data, names in ((bytes(rom.merge(sm, z3)), {"me.end", "me.z", "me.s", "me.s-", "me.c", "me.c-", "me.link", "me.side",
+                                                             "me.hold"}), (bytes(6 << 20), set())):
             with open(path, "wb") as f:
                 f.write(data)
             d = players.make(path)
@@ -6878,10 +6879,17 @@ class Eggs(unittest.TestCase):
         r._cross(None, "w", None, True)
         self.assertEqual(r.grabbed, first)
         a._hand(first + .1, r)
-        self.assertIsInstance(a.feat, swords.Grab)
-        a.feat = None
+        self.assertIsInstance(a.grab, swords.Grab)
+        self.assertIsNone(a.feat)                               # (only where the map is)
         a._hand(first + .2, r)
-        self.assertIsNone(a.feat)
+        self.assertIsNotNone(a.grab)
+        a._hand(first + swords.Grab.LASTS + 1, r)
+        self.assertIsNone(a.grab)
+        a._hand(first + .3, r)
+        self.assertIsNone(a.grab)
+        r.grabbed, s.page = first + 9, 1                        # another page shows
+        a._hand(first + 9.1, r)
+        self.assertIsNone(a.grab)
         r._cross(None, "w", None, False)
         self.assertIsNone(r.grabbed)
 
@@ -6895,21 +6903,34 @@ class Eggs(unittest.TestCase):
         self.assertEqual(told, [False, False, False, True, True])
 
     def test_the_scenes_draw_all_through(self):
-        for kind in range(1, 7):
-            f = swords.Scene(0, kind, "You found") if kind < 6 else swords.Grab(0)
-            lasts = getattr(f, "LASTS", swords.LASTS)
-            for n in range(int((lasts + 1) * 15)):
-                c = ui.Canvas()
-                self.assertEqual(f.draw(c, n / 15, True, None), n / 15 < lasts + swords.OPENS)
-                for o in c.ops:
-                    if o[0] == "i" and o[1].startswith("sw.") and o[1][3:] in swords.pack():
-                        what = swords.pack()[o[1][3:]]
-                        x, y, w, h = o[2:6] if not isinstance(o[2], tuple) else o[2]
-                        self.assertLessEqual(x + w, what["size"][0] * len(what["frames"]), o)
-                        self.assertLessEqual(y + h, what["size"][1] * 2, o)
-            f = swords.Scene(0, kind, "") if kind < 6 else swords.Grab(0)
-            f.close(1)
-            self.assertFalse(f.draw(ui.Canvas(), 1 + swords.OPENS, True, None))
+        def check(c, own):
+            for o in c.ops:
+                if o[0] == "i" and o[1][:3] in ("sw.", "me."):
+                    self.assertEqual(o[1][:3] == "me.", own is not None and o[1][3:] in swords.HIS)
+                    what = swords.pack().get(o[1][3:])
+                    if what:
+                        self.assertLessEqual(o[2] + o[4], what["size"][0] * len(what["frames"]), o)
+                        self.assertLessEqual(o[3] + o[5], what["size"][1] * (6 if o[1][:3] == "me." else 2), o)
+        for own in (None, 0, 2):
+            for kind in range(1, 6):
+                f = swords.Scene(0, kind, "You found", own)
+                for n in range(int((swords.LASTS + 1) * 15)):
+                    c = ui.Canvas()
+                    self.assertEqual(f.draw(c, n / 15, True, None), n / 15 < swords.LASTS + swords.OPENS)
+                    check(c, own)
+                f = swords.Scene(0, kind, "")
+                f.close(1)
+                self.assertFalse(f.draw(ui.Canvas(), 1 + swords.OPENS, True, None))
+            for box in ((0, 92, 640, 336), (12, 92, 616, 264)):
+                f = swords.Grab(0, own)
+                for n in range(80):
+                    c = ui.Canvas()
+                    f.draw(c, box, n / 15)
+                    check(c, own)
+                    for o in c.ops:                             # nothing reaches over the bars and the tabs
+                        if o[0] == "c":
+                            self.assertTrue(box[1] <= o[2] and o[2] + o[4] <= box[1] + box[3], o)
+                    self.assertTrue(not c.ops or c.ops[0][0] == "c")
 
     def test_prizes_from_a_state_are_no_news(self):
         a, s, r = screen()

@@ -90,6 +90,7 @@ class App:
         self.magic = []                     # folk.Magic, as fairies heal Link
         self.blades = []                    # the swords and silver arrows still to be shown: (sync.News, since when)
         self.blade = None                   # Link's sword as it was last seen: (the room, its loaded states, which)
+        self.grab = None                    # swords.Grab: the hand has him
         self.caught = None                  # when the hand last had him: sync.Room.grabbed
         self.sharper = []                   # each step up since then: (which, when)
         self.pond = None                    # pond.Pond: they are by the catfish
@@ -527,19 +528,25 @@ class App:
                 return
             if there and (silver or self.sharper):
                 self.blades.remove(b)
-                self.feat, self.dirty = swords.Scene(now, 5 if silver else self.sharper.pop(0)[0], b[0].head), True
+                self.feat, self.dirty = swords.Scene(now, 5 if silver else self.sharper.pop(0)[0], b[0].head, self.dressed(r)), True
                 return
 
     def _hand(self, now, r):
-        """the hand that takes Link back to where he came in"""
+        """the hand that takes Link back to where he came in, in the map's place"""
+        if self.grab and (self.grab.over(now) or not self.game_up):
+            self.grab, self.dirty = None, True
         on = r and self.game_up and self.settings["voyage"]
         if on and r.gates and r.gates[0] in swords.ROOMS:
             self.atlas.foe(swords.FILE)                         # (there before the hand is)
         at = r.grabbed if on else None
-        if at is None or at == self.caught or now - at > 1 or self.feat or self.voyage or self.launch or self.party or \
-                not isinstance(self.screen, RoomScreen) or not self.atlas.foe(swords.FILE):
+        if at is None or at == self.caught or now - at > 1 or self.grab or self.camp or self.fight or self.voyage or \
+                self.launch or not self.shows(getattr(self.screen, "map", None)) or not self.atlas.foe(swords.FILE):
             return
-        self.caught, self.feat, self.dirty = at, swords.Grab(at), True
+        self.caught, self.grab, self.dirty = at, swords.Grab(at, self.dressed(r)), True
+
+    def dressed(self, r):
+        """which of their own pictures of Link the scenes take: his mail's; None: the game's plain ones"""
+        return min(2, ((r.items or {}).get("have") or {}).get("mail", 0)) if self.backend.has_image("me.hold") else None
 
     def _pond(self, now, r):
         """the catfish in his pond, over the lower part of the map"""
@@ -1826,7 +1833,7 @@ class App:
         name, key = os.path.join(self.store.game_folder(room.guid), "players.pack"), str(room.g.get("rom_key")).encode()
         try:
             with open(name, "rb") as f:
-                if f.readline().strip() == b"2 " + key:
+                if f.readline().strip() == b"3 " + key:
                     return mapmaker.unpack(f.read())
         except (OSError, ValueError, struct.error, zlib.error):
             pass
@@ -1834,7 +1841,7 @@ class App:
         if d and room.g.get("rom_key"):
             try:
                 with open(name + ".new", "wb") as f:
-                    f.write(b"2 " + key + b"\n" + mapmaker.pack(d))
+                    f.write(b"3 " + key + b"\n" + mapmaker.pack(d))
                 os.replace(name + ".new", name)
             except OSError:
                 pass
@@ -3105,7 +3112,7 @@ class RoomScreen(Screen):
         had = [len(z) for z in (c.hits, c.pans)]
         wide = not self.tools        # (the map has the row's place too)
         box = (0, 92, W, 336) if wide else (12, 92, 616, 264)
-        scene, n = None if m.picking or not a.atlas.world else a.bare or (a.camp or a.fight) and "scene", len(c.tops)
+        scene, n = None if m.picking or not a.atlas.world else a.bare or (a.camp or a.fight or a.grab) and "scene", len(c.tops)
         m.draw(c, 92, box[3], wide, bool(scene))
         if scene:
             self.draw_scene(c, box, scene, n, had)
@@ -3184,6 +3191,8 @@ class RoomScreen(Screen):
                 if not a.fight.still:
                     a.fight.shade(c, box, a.now)
                 a.fight.draw(c, box, a.now)
+            elif a.grab:
+                a.grab.draw(c, box, a.now)
             else:
                 return
             a.animate(rush=True)

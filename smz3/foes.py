@@ -96,7 +96,9 @@ def make(name, z3, sm, most=None, what=None):
         sheets = [_unpack(sm, place(a)) for a in what["packs"]]
     inks = []
     for c in what["colors"]:
-        if zelda:                           # (two halves, and the one between them never shows)
+        if zelda and len(c) == 15:          # (as they are)
+            pass
+        elif zelda:                         # (two halves, and the one between them never shows)
             half = [list(struct.unpack_from("<7H", rom, place(a))) if isinstance(a, int) else a for a in c]
             c = half[0] + [0] + half[1]
         elif isinstance(c, int):

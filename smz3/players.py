@@ -261,11 +261,23 @@ def statue(path):
 
 
 def make(path):
-    """-> {name: (w, h, RGBA)}: me.z, me.s and, smaller, me.s-, me.end for the last scene, and statue(); nothing if the ROM isn't as expected"""
+    """-> {name: (w, h, RGBA)}: me.z, me.s and, smaller, me.s-, me.end for the last scene, _figures() and statue(); nothing if the ROM isn't as expected"""
     try:
         return dict(_make(path), **statue(path))
     except (ValueError, IndexError, struct.error):
         return {}
+
+
+def _figures(rom):
+    """him as swords.py's scenes show him -> {name: (w, h, RGBA)}: me.link, me.side, me.hold; beneath each other a mail's,
+    with its mirror, for each of the three"""
+    from . import foes, swords
+    sheet, out = bytes(0x80000) + rom.z3(0x108000, 0x7000), {}
+    inks = [struct.unpack("<15H", rom.z3(_MAILS + 30 * i, 30)) for i in range(3)]
+    for name in swords.HIS:
+        all_ = [foes.make(name, sheet, None, what=dict(swords.pack()[name], colors=[ink])) for ink in inks]
+        out["me." + name] = all_[0][0], sum(p[1] for p in all_), b"".join(p[2] for p in all_)
+    return out
 
 
 def _make(path):
@@ -273,6 +285,7 @@ def _make(path):
         rom = _Rom(f)
         link, end = _link(rom), _link(rom, _END)
         mails = [_colors(rom.z3(_MAILS + 30 * i, 30)) for i in range(3)]
+        figures = _figures(rom)
         samus = [_pose(rom, 0, 0)] + [_pose(rom, 0x9B, 0)] * 2      # (in the first suit, and with the wider shoulders)
         suits = [_colors(rom.sm(a + 2, 30)) for a in _SUITS]
     if not link or not all(samus):
@@ -283,6 +296,6 @@ def _make(path):
     w, h = SAMUS
     move = lambda px, x, y: {(a + x, b + y): c for (a, b), c in px.items()}
     a, b = SMALLER
-    return {"me.end": _sheet(end, 16, 26, False), "me.z": _sheet(link, *LINK),
+    return {**figures, "me.end": _sheet(end, 16, 26, False), "me.z": _sheet(link, *LINK),
             "me.s": _sheet([move(p, w // 2, 18) for p in samus], w, h),
             "me.s-": _sheet([move(_smaller(p, SMALL), a // 2, 13) for p in samus], a, b)}
