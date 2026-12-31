@@ -1,13 +1,13 @@
 #!/bin/sh
-# bananasmz3.zip: what goes into roms/ports on the card
+# smz3ds.zip: what goes into roms/ports on the card
 set -e
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
-mkdir "$T/bananasmz3"
-cp "BananaSMZ3.sh" "$T/"
-cp -R smz3 README.md THIRD_PARTY.md gameinfo.xml icon.png "$T/bananasmz3/"
+mkdir "$T/smz3ds"
+cp "SMZ3-DS.sh" "$T/"
+cp -R smz3 README.md THIRD_PARTY.md gameinfo.xml icon.png "$T/smz3ds/"
 find "$T" \( -name __pycache__ -o -name .DS_Store \) -prune -exec rm -rf {} +
-rm -f bananasmz3.zip
-(cd "$T" && zip -qrX out.zip "BananaSMZ3.sh" bananasmz3)
-mv "$T/out.zip" bananasmz3.zip
+rm -f smz3ds.zip
+(cd "$T" && zip -qrX out.zip "SMZ3-DS.sh" smz3ds)
+mv "$T/out.zip" smz3ds.zip
 rm -rf "$T"

@@ -1,4 +1,4 @@
-/* BananaSMZ3's menu music: an original piece, notes and sounds alike, all made here.
+/* SMZ3-DS's menu music: an original piece, notes and sounds alike, all made here.
    cc -O2 -o song tools/bake_song.c -lm && ./song smz3/data/menu.wav [plain.wav]
    40 bars of 96 beats a minute in D minor, 100 seconds, and round again without a seam.
    Pulse waves, a triangle of 16 steps, FM bells, noise drums and an echo, as the consoles of 8 and 16 bits had them. */

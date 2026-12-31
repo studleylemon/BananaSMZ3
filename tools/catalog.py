@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""store/catalog.json: every app of Banana OS's own Store, and BananaSMZ3 (store/catalog-entry.json), for a handheld
+"""store/catalog.json: every app of Banana OS's own Store, and SMZ3-DS (store/catalog-entry.json), for a handheld
 whose Store reads this one instead. python3 tools/catalog.py [Banana OS's catalog.json, else the one on GitHub]"""
 import hashlib
 import json
@@ -25,8 +25,11 @@ def full(app, base):
     return dict(app, icon=at(app["icon"]), screenshots=[at(p) for p in app.get("screenshots", ())])
 
 
-apps = [full(a, BANANA) for a in catalog["apps"] if a["id"] != own["id"]]
-mine = full(own, "https://raw.githubusercontent.com/%s/main/store/" % own["release"]["github"])
+# the name it had until 2.9.4: the Store removes only what its catalog has, so it stays in there for those who have it
+old = json.load(open(os.path.join(ROOT, "store", "renamed.json"), encoding="utf-8"))
+apps = [full(a, BANANA) for a in catalog["apps"] if a["id"] not in (own["id"], old["id"])]
+HOME = "https://raw.githubusercontent.com/%s/main/store/" % own["release"]["github"]
+mine = full(own, HOME)
 # where this version is, outright: the Store then needn't look it up at GitHub, which answers only 60 times an hour to
 # one connection, and one refresh of the Store asks for each of the other apps
 rel, version = own["release"], open(os.path.join(ROOT, "VERSION")).read().strip()
@@ -45,7 +48,7 @@ except FileNotFoundError:       # (at GitHub, once a day: the package isn't in t
         mine["release"] = next(a["release"] for a in json.load(f)["apps"] if a["id"] == own["id"])
     if mine["release"]["version"] != version:
         sys.exit("The catalog has %s, not %s: tools/store.py first" % (mine["release"]["version"], version))
-catalog = dict(catalog, apps=[mine] + apps)
+catalog = dict(catalog, apps=[mine] + apps + [full(old, HOME)])
 with open(os.path.join(ROOT, "store", "catalog.json"), "w", encoding="utf-8") as f:
     f.write(json.dumps(catalog, indent=1, ensure_ascii=False) + "\n")
 print(len(apps), "apps of Banana OS's, and", own["name"])

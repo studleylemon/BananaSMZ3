@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Both screens in a web page on this computer, for working on BananaSMZ3 without the device.
+"""Both screens in a web page on this computer, for working on SMZ3-DS without the device.
     python3 tools/simulator.py [--port 8733] [--data FOLDER] [--roms FOLDER] [--find SECONDS]
 The seeds and players are samus.link's real ones; the game is tools/fake_retroarch.py. Without source
 ROMs in --roms, blank ones stand in (--blank)."""
@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from smz3 import app, emu, rom, store, ui  # noqa: E402
 
-PAGE = """<!doctype html><meta charset=utf-8><title>BananaSMZ3 simulator</title><style>
+PAGE = """<!doctype html><meta charset=utf-8><title>SMZ3-DS simulator</title><style>
 @font-face{font-family:I;src:url(/font0);font-weight:500}@font-face{font-family:I;src:url(/font1);font-weight:700}
 body{margin:0;background:#33383d;font:14px I;color:#dde;display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px}
 canvas{width:640px;height:480px;touch-action:none;cursor:pointer}div{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}

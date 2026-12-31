@@ -268,7 +268,7 @@ def table(tracks):
 
 
 def spot():
-    return os.path.join(tempfile.gettempdir(), "bananasmz3-music")
+    return os.path.join(tempfile.gettempdir(), "smz3ds-music")
 
 
 def clear():

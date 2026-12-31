@@ -26,7 +26,7 @@ def main():
     try:
         backend = device.Backend()
     except device.DisplayError as e:
-        print("bananasmz3: %s" % e, file=sys.stderr)
+        print("smz3ds: %s" % e, file=sys.stderr)
         return 1
     a = app.App(keep, backend, emu.Emulator(), folders(), True)
     a.sound = sound.Player()

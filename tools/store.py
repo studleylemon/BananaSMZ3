@@ -11,9 +11,9 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "store")
-ID = "bananasmz3"
+ID = "smz3ds"
 p = argparse.ArgumentParser()
-p.add_argument("--github", default="studleylemon/BananaSMZ3")
+p.add_argument("--github", default="studleylemon/SMZ3-DS")
 p.add_argument("--name", default="studleylemon")
 a = p.parse_args()
 read = lambda *n: open(os.path.join(ROOT, *n), encoding="utf-8").read()
@@ -33,7 +33,7 @@ for folder, dirs, names in os.walk(os.path.join(ROOT, "smz3")):
             files[os.path.relpath(path, ROOT)] = open(path, "rb").read()
 
 os.makedirs(OUT, exist_ok=True)
-asset = "BananaSMZ3-%s.zip" % version
+asset = "SMZ3-DS-%s.zip" % version
 with zipfile.ZipFile(os.path.join(OUT, asset), "w", zipfile.ZIP_DEFLATED) as z:
     for name, data in files.items():
         i = zipfile.ZipInfo("%s/%s" % (ID, name), (today.year, today.month, today.day, 0, 0, 0))
@@ -42,7 +42,7 @@ with zipfile.ZipFile(os.path.join(OUT, asset), "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(i, data)
 
 entry = {
-    "id": ID, "name": "BananaSMZ3", "tile": "BananaSMZ3", "kind": "app", "developer": a.name, "genre": "Randomizer",
+    "id": ID, "name": "SMZ3-DS", "tile": "SMZ3-DS", "kind": "app", "developer": a.name, "genre": "Randomizer",
     "players": "1-16", "releasedate": today.strftime("%Y%m%dT000000"), "accent": "#7a4bd0",
     "summary": "[Community] Two worlds. One quest. Super Metroid and A Link to the Past, shuffled into one adventure.",
     "description": (
@@ -63,10 +63,10 @@ entry = {
     "icon": "apps/%s/icon.png" % ID,
     "screenshots": ["apps/%s/screen-%s.png" % (ID, n) for n in ("title", "summary", "activity-2")],
     "devices": ["rgds"], "requires": {"bananaos": "0.8.1"},
-    "release": {"github": a.github, "tag_prefix": "v", "asset": "BananaSMZ3-{version}.zip"},
+    "release": {"github": a.github, "tag_prefix": "v", "asset": "SMZ3-DS-{version}.zip"},
     "package": {"root": ID, "dest": "/storage/.config/rocknixds/" + ID, "check": "smz3/__main__.py",
                 "executable": ["launch.sh"], "version_file": "VERSION", "version_match": "([0-9]+\\.[0-9]+\\.[0-9]+)"},
-    "menu": {"system": ID, "folder": "/storage/.config/rocknixds/apps/" + ID, "entry": "BananaSMZ3.sh",
+    "menu": {"system": ID, "folder": "/storage/.config/rocknixds/apps/" + ID, "entry": "SMZ3-DS.sh",
              "launch": "launch.sh", "ports": False, "media": {"image": "icon.png"}}}
 with open(os.path.join(OUT, "catalog-entry.json"), "w", encoding="utf-8") as f:
     f.write(json.dumps(entry, indent=1, ensure_ascii=False) + "\n")

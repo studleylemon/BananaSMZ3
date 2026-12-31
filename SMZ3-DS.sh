@@ -1,6 +1,6 @@
 #!/bin/bash
-# BananaSMZ3 for Banana OS: a port, started from the Ports shelf.
-cd "$(dirname "$0")/bananasmz3" || exit 1
+# SMZ3-DS for Banana OS: a port, started from the Ports shelf.
+cd "$(dirname "$0")/smz3ds" || exit 1
 export SMZ3_DATA=/data/smz3
 mkdir -p "$SMZ3_DATA"
 LOG="$SMZ3_DATA/companion.log"

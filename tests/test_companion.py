@@ -1302,7 +1302,7 @@ class TitleScreen(unittest.TestCase):
             for one in what:
                 for name in one if len(one) > 2 else one[1].split(", "):
                     self.assertTrue(all(word in seen for word in name.split()), name)
-        self.assertEqual(credits.PARTS[0], ("BananaSMZ3", "both", (("App", "studleylemon"), ("Title art", "studleylemon"))))
+        self.assertEqual(credits.PARTS[0], ("SMZ3-DS", "both", (("App", "studleylemon"), ("Title art", "studleylemon"))))
         for kind, text, _ in s.lines:
             if kind in ("part", "games"):
                 self.assertTrue(all(ui.menu_width(t.upper()) for t in ([text] if kind == "part" else text)), text)

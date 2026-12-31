@@ -1,4 +1,4 @@
-"""BananaSMZ3: what is on screen, what a touch or a button does, and starting the game."""
+"""SMZ3-DS: what is on screen, what a touch or a button does, and starting the game."""
 import hashlib
 import json
 import math
@@ -1683,7 +1683,7 @@ class Home(Screen):
     def draw(self, c):
         a = self.app
         miss = a.missing()
-        self.header(c, "BananaSMZ3", "Looking for your games" if a.finding and miss else
+        self.header(c, "SMZ3-DS", "Looking for your games" if a.finding and miss else
                     "Missing a source game" if miss else "Both games found", ORANGE if miss else GREEN)
         left = lambda *b, **k: self.half(c, METROID, 12, *b, **k)
         right = lambda *b, **k: self.half(c, ZELDA, 323, *b, **k)
@@ -1734,7 +1734,7 @@ class Home(Screen):
                                       "each game" if len(miss) == 2 else "the missing game"),
                                   "Put it in the roms/snes folder on the SD card, as .sfc, .smc or .zip. Any file name "
                                   "works.",
-                                  "Tap Look again, or start BananaSMZ3 again.")):
+                                  "Tap Look again, or start SMZ3-DS again.")):
             c.text(28, y, "%d." % (n + 1), 15, GOLD, 1)
             y = c.para(48, y, W - 84, text, 15, INK, gap=1.25) + 3
         c.button("again", 24, 356, W - 48, 46, "Looking for your games" if a.finding else "Look again",
@@ -1841,7 +1841,7 @@ class Home(Screen):
 
     def leave(self):
         a = self.app
-        a.enter(ZELDA, Ask(a, "Close BananaSMZ3?", "", "Close", a.leave))
+        a.enter(ZELDA, Ask(a, "Close SMZ3-DS?", "", "Close", a.leave))
 
     def join(self):
         a = self.app
@@ -1957,7 +1957,7 @@ class Donate(Screen):
         draw_code(c, self.code, 30, 105, 320)
         c.glyph("coffee", 368, 105, 28, 32)
         y = c.para(368, 152, 236, "Thanks for all the support!", 21, INK, 1)
-        y = c.para(368, y + 12, 236, "If you enjoy BananaSMZ3, scan this with your phone to donate $5 to studleylemon.", 18)
+        y = c.para(368, y + 12, 236, "If you enjoy SMZ3-DS, scan this with your phone to donate $5 to studleylemon.", 18)
         c.para(368, y + 12, 236, "It opens PayPal, where you type in the amount.", 15)
 
 
@@ -3551,7 +3551,7 @@ class RoomScreen(Screen):
             c.frame(338, 104, 286, 308)
             draw_code(c, self.code, 357, 116, 248)
             c.text(481, 370, "Scan to join on samus.link,", 15, DIM, 0, "c")
-            c.text(481, 389, "or type the code in BananaSMZ3", 15, DIM, 0, "c")
+            c.text(481, 389, "or type the code in SMZ3-DS", 15, DIM, 0, "c")
             c.th = BOTH
             c.frame(16, 420, W - 32, 48)
             c.mid(W / 2, 420, 48, net.slug(r.guid), 22, GOLD, 1, "c")
@@ -3596,7 +3596,7 @@ class Share(Screen):
     def draw(self, c):
         self.header(c)
         draw_code(c, self.code, 16, 66, 260)
-        c.para(296, 70, W - 312, "Friends with BananaSMZ3 type this code in under Join a game. A phone can scan it, to join in a "
+        c.para(296, 70, W - 312, "Friends with SMZ3-DS type this code in under Join a game. A phone can scan it, to join in a "
                "browser.", 18)
         c.text(296, 226, "samus.link/multiworld/", 17, DIM)
         c.frame(12, 346, W - 24, 70)

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <gameList>
 	<game>
-		<path>./BananaSMZ3.sh</path>
-		<name>BananaSMZ3</name>
+		<path>./SMZ3-DS.sh</path>
+		<name>SMZ3-DS</name>
 		<desc>Super Metroid and A Link to the Past, shuffled into one adventure. Supports single player and online multiworld games for up to 16 players through samus.link. The game runs on the top screen, with maps, items, hints and controls on the touch screen.</desc>
-		<image>./bananasmz3/icon.png</image>
+		<image>./smz3ds/icon.png</image>
 		<genre>Randomizer</genre>
 	</game>
 </gameList>

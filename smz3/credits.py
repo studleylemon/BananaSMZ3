@@ -19,7 +19,7 @@ METROID = (
 
 # (a part's name, its colours, [(what they did, who)])
 PARTS = (
-    ("BananaSMZ3", "both", (
+    ("SMZ3-DS", "both", (
         ("App", "studleylemon"),
         ("Title art", "studleylemon"))),
     ("SMZ3 Randomizer", "both", (
@@ -66,7 +66,7 @@ PARTS = (
         ("Inter, the typeface", "Rasmus Andersson and the Inter project's authors"),
         ("SDL", "Sam Lantinga and contributors"))),
     ("The original games", "both", (ZELDA, METROID)))
-LAST = ("BananaSMZ3 is not affiliated with any of these fine people. "
+LAST = ("SMZ3-DS is not affiliated with any of these fine people. "
         "Its maker is a major admirer of their work. "
-        "Super Metroid and The Legend of Zelda: A Link to the Past are Nintendo's. BananaSMZ3 is an unofficial fan project, "
+        "Super Metroid and The Legend of Zelda: A Link to the Past are Nintendo's. SMZ3-DS is an unofficial fan project, "
         "not made or endorsed by Nintendo or samus.link. Thank you, everyone.")

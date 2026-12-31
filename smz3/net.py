@@ -12,7 +12,7 @@ import urllib.request
 
 SITE = "https://samus.link"
 SERVICE = "https://svc.samus.link"
-AGENT = "bananasmz3/1.0"
+AGENT = "smz3ds/1.0"
 
 # event types
 ITEM_FOUND, ITEM_REQUEST, CHAT, SYSTEM, FORFEIT, FORFEIT_VOTE, STATUS, OTHER = range(8)

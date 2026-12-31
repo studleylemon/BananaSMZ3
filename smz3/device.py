@@ -122,7 +122,7 @@ class Display:
                 break
             time.sleep(0.01)
         else:
-            raise DisplayError("Another program holds the display. Start BananaSMZ3 from the Ports shelf.")
+            raise DisplayError("Another program holds the display. Start SMZ3-DS from the Ports shelf.")
         for p in self.panels:
             p.buffers = [self._buffer(p) for _ in range(2)]
             p.front, p.flying = 0, False
@@ -409,7 +409,7 @@ class Painter:
         if not font:
             font = self.fonts[px, bold] = self.ttf.TTF_OpenFont(os.fsencode(ui.FONTS[bold]), px)
             if not font:
-                raise DisplayError("BananaSMZ3's fonts are missing")
+                raise DisplayError("SMZ3-DS's fonts are missing")
             self.ttf.TTF_SetFontKerning(font, 0)    # as ui.width measures it
             self.ttf.TTF_SetFontHinting(font, 1)
         n = int(color[1:], 16)

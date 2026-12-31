@@ -7,7 +7,7 @@ import shutil
 import tempfile
 import time
 
-NAME = "bananasmz3-test-%d-"
+NAME = "smz3ds-test-%d-"
 
 
 def _runs(pid):
@@ -31,7 +31,7 @@ def _clear(folder, me=os.getpid()):
 
 
 for _n in os.listdir(tempfile.gettempdir()):
-    _m = re.fullmatch(r"bananasmz3-test-(\d+)-\w+", _n)
+    _m = re.fullmatch(r"smz3ds-test-(\d+)-\w+", _n)
     if _m and not _runs(int(_m[1])):
         shutil.rmtree(os.path.join(tempfile.gettempdir(), _n), ignore_errors=True)
 FOLDER = tempfile.mkdtemp(prefix=NAME % os.getpid())

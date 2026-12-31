@@ -4,9 +4,9 @@
  "_comment": "BananaOS's Store catalog (rocknixds-store reads it with RNDS_STORE_PLATFORM=banana). Paths are ROCKNIX's, mapped by the Store: /storage/.config/rocknixds/<id> -> /data/store/apps/<id>, the tile folder -> /data/store/tiles. Döda Kvarter and Bank come with the system (\"builtin\": removing one takes its tile off the menu, installing puts it back), and so does the Store.",
  "apps": [
   {
-   "id": "bananasmz3",
-   "name": "BananaSMZ3",
-   "tile": "BananaSMZ3",
+   "id": "smz3ds",
+   "name": "SMZ3-DS",
+   "tile": "SMZ3-DS",
    "kind": "app",
    "developer": "studleylemon",
    "genre": "Randomizer",
@@ -15,11 +15,11 @@
    "accent": "#7a4bd0",
    "summary": "[Community] Two worlds. One quest. Super Metroid and A Link to the Past, shuffled into one adventure.",
    "description": "[Community] Supports single player and online multiworld games for up to 16 players through samus.link.\n\nTwo legends. One adventure. Zebes and Hyrule have collided, and everything you need is scattered across both. The Master Sword may lie deep in Norfair. The Morph Ball may wait in a chest in the Dark World. Step through a door on one world, come out on the other, and hunt down Ganon and Mother Brain.\n\nPlay solo, or online with up to 15 friends in a samus.link multiworld: their fate is hidden in your world, and yours in theirs. Forge a seed with samus.link's options, or join one with a code. No computer needed: your handheld builds the game from your own two ROMs and launches you straight in.\n\nThe game rules the top screen. Below lies your war room: living maps that follow your every step and show what you can reach, a tutorial, an item tracker, hints, messages and finds as they happen, save states, rewind, fast forward, shaders, MSU-1 music packs and hotkeys you can change.\n\nBefore you set out: no games are included. Put your own Super Metroid (Japan, USA) and Zelda no Densetsu: Kamigami no Triforce (Japan, 1.0) in roms/snes on the card. Making, joining and sharing seeds needs Wi-Fi. Games, saves and settings stay in the card's smz3 folder if the app is removed. An unofficial fan project, not made by samus.link or Nintendo. Made by studleylemon for the RG DS (free software, MIT).",
-   "icon": "https://raw.githubusercontent.com/studleylemon/BananaSMZ3/main/store/apps/bananasmz3/icon.png",
+   "icon": "https://raw.githubusercontent.com/studleylemon/SMZ3-DS/main/store/apps/smz3ds/icon.png",
    "screenshots": [
-    "https://raw.githubusercontent.com/studleylemon/BananaSMZ3/main/store/apps/bananasmz3/screen-title.png",
-    "https://raw.githubusercontent.com/studleylemon/BananaSMZ3/main/store/apps/bananasmz3/screen-summary.png",
-    "https://raw.githubusercontent.com/studleylemon/BananaSMZ3/main/store/apps/bananasmz3/screen-activity-2.png"
+    "https://raw.githubusercontent.com/studleylemon/SMZ3-DS/main/store/apps/smz3ds/screen-title.png",
+    "https://raw.githubusercontent.com/studleylemon/SMZ3-DS/main/store/apps/smz3ds/screen-summary.png",
+    "https://raw.githubusercontent.com/studleylemon/SMZ3-DS/main/store/apps/smz3ds/screen-activity-2.png"
    ],
    "devices": [
     "rgds"
@@ -28,15 +28,15 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.9.4/BananaSMZ3-2.9.4.zip",
-    "version": "2.9.4",
-    "sha256": "bb3bacc4a9986917368f0a1a1535b8f9d6c698ecd4570ff4f30cecdea2a2372a",
-    "size": 4677398,
-    "notes": "**New**\n- Zelda's list of places opens on the world or dungeon you're in. The dungeons now come last.\n- The floors of a dungeon or cave have a new look, and the zoomed map continues behind them.\n- Hints are found faster.\n\n**Fixed**\n- The list of all of Zelda's places is now called \"Hyrule\" instead of \"World map\"."
+    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.0.0/SMZ3-DS-3.0.0.zip",
+    "version": "3.0.0",
+    "sha256": "2b17e59176d67aee4432f8d93da2900d9444e0c46369485300e7341acc1557ad",
+    "size": 4676917,
+    "notes": "**New**\n- BananaSMZ3 is now called **SMZ3-DS**.\n\n**If you have BananaSMZ3**\n- Install SMZ3-DS once, then remove BananaSMZ3. Your games, saves and settings stay.\n- As a port: copy `SMZ3-DS.sh` and the `smz3ds` folder to `roms/ports`, then delete `BananaSMZ3.sh` and the `bananasmz3` folder."
    },
    "package": {
-    "root": "bananasmz3",
-    "dest": "/storage/.config/rocknixds/bananasmz3",
+    "root": "smz3ds",
+    "dest": "/storage/.config/rocknixds/smz3ds",
     "check": "smz3/__main__.py",
     "executable": [
      "launch.sh"
@@ -45,9 +45,9 @@
     "version_match": "([0-9]+\\.[0-9]+\\.[0-9]+)"
    },
    "menu": {
-    "system": "bananasmz3",
-    "folder": "/storage/.config/rocknixds/apps/bananasmz3",
-    "entry": "BananaSMZ3.sh",
+    "system": "smz3ds",
+    "folder": "/storage/.config/rocknixds/apps/smz3ds",
+    "entry": "SMZ3-DS.sh",
     "launch": "launch.sh",
     "ports": false,
     "media": {
@@ -1614,6 +1614,54 @@
     }
    },
    "screenshots": []
+  },
+  {
+   "id": "bananasmz3",
+   "name": "BananaSMZ3 (old name)",
+   "tile": "BananaSMZ3",
+   "kind": "app",
+   "developer": "studleylemon",
+   "genre": "Randomizer",
+   "players": "1-16",
+   "releasedate": "20261231T000000",
+   "accent": "#7a4bd0",
+   "summary": "[Community] This app is now called SMZ3-DS. Install SMZ3-DS, then remove this one.",
+   "description": "[Community] This app is now called SMZ3-DS, and new versions come out only under that name.\n\nInstall SMZ3-DS from the Store, then remove this one. Your games, saves and settings stay: both use the smz3 folder on the card.",
+   "icon": "https://raw.githubusercontent.com/studleylemon/SMZ3-DS/main/store/apps/smz3ds/icon.png",
+   "screenshots": [],
+   "devices": [
+    "rgds"
+   ],
+   "requires": {
+    "bananaos": "0.8.1"
+   },
+   "release": {
+    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v2.9.4/BananaSMZ3-2.9.4.zip",
+    "version": "2.9.4",
+    "sha256": "bb3bacc4a9986917368f0a1a1535b8f9d6c698ecd4570ff4f30cecdea2a2372a",
+    "size": 4677398,
+    "notes": "The last version under this name. It goes on as SMZ3-DS."
+   },
+   "package": {
+    "root": "bananasmz3",
+    "dest": "/storage/.config/rocknixds/bananasmz3",
+    "check": "smz3/__main__.py",
+    "executable": [
+     "launch.sh"
+    ],
+    "version_file": "VERSION",
+    "version_match": "([0-9]+\\.[0-9]+\\.[0-9]+)"
+   },
+   "menu": {
+    "system": "bananasmz3",
+    "folder": "/storage/.config/rocknixds/apps/bananasmz3",
+    "entry": "BananaSMZ3.sh",
+    "launch": "launch.sh",
+    "ports": false,
+    "media": {
+     "image": "icon.png"
+    }
+   }
   }
  ]
 }

@@ -9,7 +9,7 @@ from .ui import BLACK, H, METROID, W, ZELDA
 
 # where the drawing's parts are, on the screen and in tools/bake_title.py: x, y, w, h
 HYRULE, ZEBES, RIBBON, LOGO = (128, 27, 381, 146), (68, 122, 246, 270), (312, 134, 174, 217), (478, 295, 87, 65)
-ASIDE = 18                      # the logo stands further to the right than in the drawing
+ASIDE = 0                       # how far the logo stands to the right of where it is in the drawing
 EDGE = 11                       # the border's width
 CORNER = 22
 GLOWS = ("gold", "purple", "cyan", "white", "lime")
@@ -357,11 +357,13 @@ class Title:
     def logo(self, c, t):
         by, (x, y, w, h) = 1.5 * math.sin(t * 1.6), LOGO
         c.image("t.logo", (0, 0, w, h), x + ASIDE, y + by, w, h, 2)
-        by, mid = round(by), 520 + ASIDE
-        hop, x = int(t % 4 * 9), mid - ui.menu_width("BANANA") / 2
-        for i, ch in enumerate("BANANA"):
-            c.menu(x, 281 + by - (4 if hop == i else 2 if hop == i + 1 else 0), ch, "g")
-            x += ui.menu_width(ch)
+        by, mid = round(by), 552
+        hop, x = int(t % 4 * 9), 561
+        for i, ch in enumerate("DS"):       # twice as large as elsewhere
+            at, cw = ui._L["at"][ch]
+            up = 4 if hop == i else 2 if hop == i + 1 else 0
+            c.image("letters", (at, ui._L["tints"].index("g") * 18, cw + 2, 18), x, 316 + by - up, 2 * cw + 4, 36)
+            x += 2 * cw
         if self.version:
             c.menu(mid, 363, "v" + self.version, "g", "c")
 

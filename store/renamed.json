@@ -1,0 +1,48 @@
+{
+ "id": "bananasmz3",
+ "name": "BananaSMZ3 (old name)",
+ "tile": "BananaSMZ3",
+ "kind": "app",
+ "developer": "studleylemon",
+ "genre": "Randomizer",
+ "players": "1-16",
+ "releasedate": "20261231T000000",
+ "accent": "#7a4bd0",
+ "summary": "[Community] This app is now called SMZ3-DS. Install SMZ3-DS, then remove this one.",
+ "description": "[Community] This app is now called SMZ3-DS, and new versions come out only under that name.\n\nInstall SMZ3-DS from the Store, then remove this one. Your games, saves and settings stay: both use the smz3 folder on the card.",
+ "icon": "apps/smz3ds/icon.png",
+ "screenshots": [],
+ "devices": [
+  "rgds"
+ ],
+ "requires": {
+  "bananaos": "0.8.1"
+ },
+ "release": {
+  "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v2.9.4/BananaSMZ3-2.9.4.zip",
+  "version": "2.9.4",
+  "sha256": "bb3bacc4a9986917368f0a1a1535b8f9d6c698ecd4570ff4f30cecdea2a2372a",
+  "size": 4677398,
+  "notes": "The last version under this name. It goes on as SMZ3-DS."
+ },
+ "package": {
+  "root": "bananasmz3",
+  "dest": "/storage/.config/rocknixds/bananasmz3",
+  "check": "smz3/__main__.py",
+  "executable": [
+   "launch.sh"
+  ],
+  "version_file": "VERSION",
+  "version_match": "([0-9]+\\.[0-9]+\\.[0-9]+)"
+ },
+ "menu": {
+  "system": "bananasmz3",
+  "folder": "/storage/.config/rocknixds/apps/bananasmz3",
+  "entry": "BananaSMZ3.sh",
+  "launch": "launch.sh",
+  "ports": false,
+  "media": {
+   "image": "icon.png"
+  }
+ }
+}

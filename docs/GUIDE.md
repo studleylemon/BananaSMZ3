@@ -1,4 +1,4 @@
-# BananaSMZ3 in detail
+# SMZ3-DS in detail
 
 Everything the app does, part by part. New here? Start with the [README](../README.md).
 
@@ -9,7 +9,7 @@ Everything the app does, part by part. New here? Start with the [README](../READ
 - **New game** has every option samus.link offers, for one player or a multiworld of 2 to 16, and the players' names. **Join a game** takes the 22
   characters at the end of a samus.link/multiworld address.
 - The top screen shows a QR code and the code itself for the others. A device with a camera can scan it, to join in a
-  browser. The RG DS has no camera: in BananaSMZ3 they choose **Join a game** and type the code in.
+  browser. The RG DS has no camera: in SMZ3-DS they choose **Join a game** and type the code in.
 - **Play** fetches your patch, builds the ROM from your two games and starts it. Later starts work offline.
 - While you play, the **Map** tab shows how the item exchange is doing and each item found, a save slot (up and down),
   and buttons to save, load, rewind, speed up, pause and take a screenshot. The gear has everything else.
@@ -146,12 +146,12 @@ Hotkeys, all changeable under Hotkeys (F is the function button):
 Press F first, then the other button. Buttons already held for the game don't count, and only one hotkey works at a time.
 The FPS counter needs **Settings > Top screen messages** on.
 
-Save states and rewind are safe in a multiworld: BananaSMZ3 compares what the game says it received with what the
+Save states and rewind are safe in a multiworld: SMZ3-DS compares what the game says it received with what the
 session says it is owed, and delivers the difference. Don't play the same seat from the website at the same time.
 
 ## Installing it as a port
 
-Without the Store: make `bananasmz3.zip` with `tools/package.sh` and unpack it in `roms/ports`, so that `BananaSMZ3.sh` and the folder `bananasmz3` are
+Without the Store: make `smz3ds.zip` with `tools/package.sh` and unpack it in `roms/ports`, so that `SMZ3-DS.sh` and the folder `smz3ds` are
 directly in there, and start it from the Ports shelf. Both ways use the same games, saves and settings; with the
 Store's installed, take the port's two out of `roms/ports`.
 
@@ -165,7 +165,7 @@ python3 tools/bake_maps.py Z3_ROM BUILT_ROM   # smz3/data/places.json; bake_glyp
 python3 tools/bake_doors.py Z3_ROM            # smz3/data/doors.json: where stairs, holes and doors lead
 python3 tools/bake_lines.py METROID_ROM       # smz3/data/lines.json: how one goes through each room, for the route's line
 python3 tools/bake_theme.py                   # the backdrops and menu letters; bake_title.py DRAWING: the title
-sh tools/package.sh                           # bananasmz3.zip, the port
+sh tools/package.sh                           # smz3ds.zip, the port
 python3 tools/store.py                        # store/: the Store's zip, its catalog entry
 python3 tools/catalog.py                      # store/catalog.json: Banana OS's catalog and that entry
 ```
