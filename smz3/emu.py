@@ -183,6 +183,8 @@ class Emulator:
         # (fast forward switched on and off again by one press)
         cfg.update({"input_%s_%s" % (k, how): "nul" for k in RA_HOTKEYS for how in ("btn", "axis")})
         cfg.update({k: "nul" for k in bound_hotkeys(CFG)})
+        # the left stick is a d-pad too, as in Banana OS's other games: its run-retroarch isn't what starts this one
+        cfg["input_player1_analog_dpad_mode"] = "1"
         # nothing is written over the game: the companion says it all. RetroArch can leave out only some of it (not
         # that it rewinds, nor the slot), so its letters go altogether, with the frame counter
         if not options.get("top_messages"):

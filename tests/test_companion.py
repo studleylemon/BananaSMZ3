@@ -328,9 +328,45 @@ class Where(unittest.TestCase):
                     ids += i
                     self.assertTrue(bx <= x <= bx + bw and by <= y <= by + bh, (name, i))
                     if "c" in f:
-                        self.assertEqual(where.find({"room": f["r"][0][2], "x": x, "y": y})[:2], (name, 0))
+                        self.assertEqual(where.find({"room": f["r"][0][2], "x": x, "y": y})[:2], (name, n))
         ids += [i for z in where.PLACES["z"] if not z[5] for i in z[4]] + [i for s in where.PLACES["s"] for i in s[4]]
         self.assertEqual(sorted(ids), sorted(game.LOCATIONS))
+
+    def test_a_cave_over_several_floors_is_one_place(self):
+        floors = {n: [(f["l"], f["r"][0][2]) for f in fl] for n, fl in where.PLACES["places"].items() if len(fl) > 1 and "c" in fl[0]}
+        self.assertEqual(floors, {
+            "Paradox Cave": [("1F", 255), ("2F", 239), ("3F", 223)], "Superbunny Cave": [("1F", 248), ("2F", 232)],
+            "Bumper Cave": [("1F", 251), ("2F", 235)], "Fairy Ascension Cave": [("1F", 253), ("2F", 237)],
+            "Spiral Cave": [("1F", 254), ("2F", 238)], "Spectacle Rock Cave": [("1F", 250), ("2F", 234)],
+            "Blind's Hideout": [("B1", 285), ("1F", 281)]})
+        for name, its in floors.items():
+            for n, (_, room) in enumerate(its):             # stairs and holes stay in it, and lead up or down as they say
+                ways = where.ways(where.floors(name)[n])
+                for _, _, kind, to in ways:
+                    if kind != "out":
+                        self.assertEqual(to[0], name)
+                        self.assertEqual((to[1] > n) - (to[1] < n), {"up": 1, "down": -1, "hole": -1, "door": 0}[kind], (name, n))
+        ways = mapview.entries()                            # each mark on the world opens the floor its door leads to
+        self.assertEqual([ways[n][1][:2] for n in ("Paradox Cave Upper", "Paradox Cave Lower")], [("Paradox Cave", 0), ("Paradox Cave", 1)])
+        self.assertEqual(names.here({"g": "z", "room": 239, "door": 0x1F, "x": 50, "y": 20}), ("Paradox Cave", "2F"))
+
+    def test_the_caves_of_a_room(self):
+        """found by whole stretches of tiles: the same as from one tile to the next, corners too"""
+        from smz3.mapmaker import is_out, mask
+        for room in (0x10, 0xE3, 0xE8, 0xEF, 0xFF, 0x11D, 0x120):
+            m, left = mask(room), None
+            left = {(x, y) for x in range(64) for y in range(64) if not is_out(m, x, y)}
+            while left:
+                todo = [min(left)]
+                cave = set(todo)
+                while todo:
+                    a, b = todo.pop()
+                    new = {(a + i, b + j) for i in (-1, 0, 1) for j in (-1, 0, 1)} & left - cave
+                    cave |= new
+                    todo += new
+                self.assertEqual(where.part(room, *max(cave)), cave)
+                self.assertEqual(where._first(where._cave(room, *max(cave))), min(cave))
+                left -= cave
 
     def test_samus(self):
         ram = self.ram(a998=8, a79F=1, a7A1=10, a7A3=5, aAF6=0x380, aAFA=0x180)
@@ -5318,6 +5354,7 @@ class Slots(unittest.TestCase):
             self.assertEqual((saved, at), ([1, 3], 3))
             self.assertLess(log.index("SAVE_STATE"), log.index("LOAD_STATE_SLOT 3"))
             cfg = open(d + "/companion.cfg").read()
+            self.assertIn('input_player1_analog_dpad_mode = "1"\n', cfg)      # (the left stick moves them too)
             for k in ("enable_hotkey", "rewind", "toggle_fast_forward", "save_state", "load_state"):
                 self.assertIn('input_%s_btn = "nul"' % k, cfg)
         finally:

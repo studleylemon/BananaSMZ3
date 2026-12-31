@@ -1,10 +1,11 @@
 """Where the player is, out of the running game's memory, and which map that is on."""
+import functools
 import json
 import os
 import struct
 
 from . import bosses, ending, glass
-from .mapmaker import PLACES, is_out, mask
+from .mapmaker import PLACES, mask
 
 SPECIAL = {0x80: (0, 10, 12)}       # the grove of the Master Sword; the others lie by the waterfall
 WATERFALL = (0, 247, 37)
@@ -18,8 +19,9 @@ with open(os.path.join(os.path.dirname(__file__), "data", "doors.json")) as _f:
     DOORS = json.load(_f)               # room -> [x, y, which way, and to: a room or a world, x, y] (tools/bake_doors.py)
 ENTRANCES = DOORS.pop("in", [])          # the doors and holes on the worlds: world, x, y, and the room, x, y, their number
 _floors = {}                        # dungeon room -> [(place, floor, column, row)]
-_caves = {}                         # cave room -> [(place, its cells)]
-_parts, _cells = {}, {}
+_caves = {}                         # cave room -> [(place, floor, what places.json has of that)]
+_rows, _cells = {}, {}
+ALL = (1 << 64) - 1
 
 SCROLLS = 1, 2, 8, 0x10             # what the game does indoors as the picture moves on to the next part of a place
 CIRCLE, WIDE, STEP = (0x7E067C, 1), 126, 7   # it closes as Link goes through a door: from WIDE to 0, by STEP each picture
@@ -97,7 +99,7 @@ def leads(room):
     """-> (place, floor) of a room as find() has it, whatever tile they come to; floor None: one of several caves"""
     if not _floors:
         _index()
-    return _floors[room][0][:2] if room in _floors else ({name for name, _ in _caves.get(room, ())}, None)
+    return _floors[room][0][:2] if room in _floors else ({q[0] for q in _caves.get(room, ())}, None)
 
 
 def read(ram, in_z3):
@@ -180,26 +182,68 @@ def runs(seen):
     return out
 
 
+def _open(room):
+    """the rows of a room's tiles that are inside its walls, a bit each, or None; and its caves as far as they are known"""
+    if room not in _rows:
+        m = mask(room)
+        _rows[room] = m and [~int.from_bytes(m[y * 8:y * 8 + 8], "little") & ALL for y in range(64)], []
+    return _rows[room]
+
+
+def _runs(row):
+    """the ones of a number that stand side by side, each lot by itself"""
+    out = []
+    while row:
+        low = row & -row
+        run = row & ~(row + low)
+        out.append(run)
+        row ^= run
+    return out
+
+
+def _cave(room, x, y):
+    """the cave of the room that this tile is in: [its rows of bits, its tiles once part() wants them], or None"""
+    rows, known = _open(room)
+    if not rows:
+        return None
+    at = next(((a, b) for d in (0, 1, 2) for b in range(max(0, y - d), min(63, y + d) + 1)
+               for a in range(max(0, x - d), min(63, x + d) + 1) if rows[b] >> a & 1), None)
+    if at is None:
+        return None
+    for one in known:
+        if one[0][at[1]] >> at[0] & 1:
+            return one
+    left = [_runs(row) for row in rows]                     # (from wall to wall: tile by tile it took seconds for all)
+    first = next(q for q in left[at[1]] if q >> at[0] & 1)
+    left[at[1]].remove(first)
+    bits, todo = [0] * 64, [(at[1], first)]
+    while todo:
+        b, run = todo.pop()
+        bits[b] |= run
+        wide = run | run << 1 | run >> 1                    # (corner to corner counts too)
+        for c in (b - 1, b + 1):
+            if 0 <= c < 64:
+                near = [q for q in left[c] if q & wide]
+                if near:
+                    left[c] = [q for q in left[c] if not q & wide]
+                    todo += [(c, q) for q in near]
+    known.append([bits, None])
+    return known[-1]
+
+
 def part(room, x, y):
     """The cave of the room that this tile is in: a set of (x, y), or None for the whole room"""
-    known = _parts.setdefault(room, [])
-    m = mask(room)
-    at = next(((a, b) for d in (0, 1, 2) for b in range(y - d, y + d + 1) for a in range(x - d, x + d + 1)
-               if 0 <= a < 64 and 0 <= b < 64 and not is_out(m, a, b)), None)
-    if m is None or at is None:
-        return None
-    for p in known:
-        if at in p:
-            return p
-    out, todo = {at}, [at]
-    while todo:
-        a, b = todo.pop()
-        for q in ((a + i, b + j) for i in (-1, 0, 1) for j in (-1, 0, 1)):
-            if 0 <= q[0] < 64 and 0 <= q[1] < 64 and q not in out and not is_out(m, *q):
-                out.add(q)
-                todo.append(q)
-    known.append(frozenset(out))
-    return known[-1]
+    one = _cave(room, x, y)
+    if one and one[1] is None:
+        one[1] = frozenset((a, b) for b, row in enumerate(one[0]) if row for a in range(64) if row >> a & 1)
+    return one and one[1]
+
+
+def _first(one):
+    """min() of a cave's tiles"""
+    every = functools.reduce(int.__or__, one[0])
+    x = (every & -every).bit_length() - 1
+    return x, next(y for y, row in enumerate(one[0]) if row >> x & 1)
 
 
 def cells(floor):
@@ -215,7 +259,7 @@ def _index():
         for n, f in enumerate(floors):
             for gx, gy, r in f["r"]:
                 if "c" in f:
-                    _caves.setdefault(r, []).append((name, f))
+                    _caves.setdefault(r, []).append((name, n, f))
                 else:
                     _floors.setdefault(r, []).append((name, n, gx, gy))
 
@@ -234,11 +278,11 @@ def find(pos):
     if r in _floors:
         name, n, gx, gy = _floors[r][0]
         return name, n, gx * 64 + x, gy * 64 + y
-    p = part(r, int(x), int(y))
-    for name, f in _caves.get(r, ()):
-        if p and p & cells(f):
-            return name, 0, x, y
-    a = min(p) if p else (0, 0)
+    p = _cave(r, int(x), int(y))
+    for name, n, f in _caves.get(r, ()):
+        if p and any(_cave(r, *q) is p for q in f["c"]):
+            return name, n, x, y
+    a = _first(p) if p else (0, 0)
     return (r, a[0], a[1]), 0, x, y
 
 
@@ -246,7 +290,7 @@ def between(pos):
     """whether that is in no cave of its room: in the wall, on the way through a door from one to the next"""
     if not _floors:
         _index()
-    return pos["room"] not in _floors and not part(pos["room"], int(pos["x"]), int(pos["y"]))
+    return pos["room"] not in _floors and not _cave(pos["room"], int(pos["x"]), int(pos["y"]))
 
 
 def ways(floor):
@@ -255,7 +299,7 @@ def ways(floor):
     out = []
     for gx, gy, r in floor["r"]:
         for x, y, kind, *to in DOORS.get(str(r), ()):
-            if "c" in floor and not (part(r, int(x), int(y)) or frozenset()) & cells(floor):
+            if "c" in floor and not any(_cave(r, int(x), int(y)) is _cave(r, *q) for q in floor["c"]):
                 continue                            # (another cave of the same room)
             out.append((gx * 64 + x, gy * 64 + y, kind,
                         tuple(to) if kind == "out" else find({"room": to[0], "x": to[1], "y": to[2]})))
