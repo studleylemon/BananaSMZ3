@@ -716,7 +716,7 @@ class App:
             self.launch = self.pace = None
 
     def _party(self, c):
-        if self.party and fanfare.draw(c, self.party[0], self.now - self.party[1], self.atlas.world):
+        if self.party and fanfare.draw(c, self.party[0], self.now - self.party[1], self.atlas.world, self.atlas.letters):
             self.animate(rush=True, best=1 / 60)
         else:
             self.party = None

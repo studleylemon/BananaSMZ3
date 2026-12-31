@@ -30,8 +30,29 @@ def _size(name, room):
     return next((n for n in range(44, 18, -2) if ui.width(name, n, 1) <= room), 18)
 
 
-def draw(c, news, t, marks):
-    """t: seconds since it began; marks: the maps' little pictures are there -> whether there is more to come"""
+def _wide(s, table):
+    """in the game's own letters, which share the dark line between them"""
+    return sum(5 if ch == " " else table[ch][1] - 1 for ch in s) + 1
+
+
+def _own(name, which, table, room):
+    """how the name is written in the game's own letters -> (how many times their size, its lines), or None if it can't be"""
+    if which == "s":
+        name = name.upper()             # (it has capitals only)
+    if not table or any(ch != " " and ch not in table for ch in name):
+        return None
+    words, tall = name.split(" "), mapmaker.CELL[which][1]
+    for k in (4, 3, 2):
+        for n in range(len(words), 0, -1):      # in one line, or two, the first as long as it can be
+            lines = [" ".join(w) for w in (words[:n], words[n:]) if w]
+            if len(lines) * k * tall <= 60 and all(k * _wide(s, table) <= room for s in lines):
+                return k, lines
+    return None
+
+
+def draw(c, news, t, marks, letters={}):
+    """t: seconds since it began; marks: the maps' little pictures are there; letters: and each game's own, which: table
+    -> whether there is more to come"""
     if t >= LASTS:
         return False
     metroid = news.item >= 0xB0
@@ -67,6 +88,23 @@ def draw(c, news, t, marks):
         c.image("map.marks", (2 * n if metroid else 0, 0, n, n), 78 - big // 2, y, big, big)
     head, size = ui.fit(news.head, 16, 1, W - 160), _size(name, W - 160)
     c.menu(140, MIDDLE - 42, head, c.th.tint, "l", W - 156)
+    which = "s" if metroid else "z"
+    table = letters.get(which)
+    own = _own(name, which, table, W - 160)
+    if own:
+        k, lines = own
+        tall = mapmaker.CELL[which][1] * k
+        slide = late * (W - 146 - k * max(_wide(s, table) for s in lines))
+        for n, s in enumerate(lines):
+            x, y = round(140 - k + slide), MIDDLE + 14 + round((n - len(lines) / 2) * tall)
+            for ch in s:
+                if ch == " ":
+                    x += 5 * k
+                    continue
+                at, w = table[ch]
+                c.image("map.text." + which, (at, 0, w, tall // k), x, y, w * k, tall)
+                x += (w - 1) * k
+        return True
     slide = late * (W - 146 - ui.width(name, size, 1))              # (in from the right)
     c.mid(140 + slide, MIDDLE - 16, 54, name, size, INK, 1, "l", W - 156)
     return True

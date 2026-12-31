@@ -2748,6 +2748,21 @@ class Play(unittest.TestCase):
                     if o[0] == "t" and t >= 1:
                         self.assertLessEqual(o[1] + ui.width(o[3], o[4], o[5]), 640)
                         self.assertNotIn("\u2026", o[3])
+        z = mapmaker.z_text()                               # and in the letters of its own game, where they are there
+        n, (cw, tall) = len(mapmaker.S_TEXT), mapmaker.CELL["s"]
+        own = {"z": mapmaker.spread("z", z), "s": mapmaker.spread("s", (n * cw, tall, b"\xff" * (n * cw * tall * 4)))}
+        self.assertTrue(all(w > 2 for _, w in own["z"].values()))
+        for i in game.ITEMS:
+            c, which = ui.Canvas(), "s" if i >= 0xB0 else "z"
+            fanfare.draw(c, news(i), 2.3, True, own)
+            o = [o for o in c.ops if o[0] == "i" and o[1] == "map.text." + which]
+            self.assertEqual(len(o), len(game.item_name(i).replace(" ", "")), game.item_name(i))
+            self.assertFalse([x for x in c.ops if x[0] == "t" and x[3] == game.item_name(i)])
+            for x, y, w, h in (x[6:10] for x in o):
+                self.assertTrue(130 <= x and x + w <= 632 and 224 - 20 <= y and y + h <= 224 + 58, (i, x, y, w, h))
+        c = ui.Canvas()
+        fanfare.draw(c, news(0xFFFF), 2.3, True, {"s": {"I": (0, 8)}})     # a letter it lacks: all in ordinary ones
+        self.assertFalse([o for o in c.ops if o[1] == "map.text.s"])
         room.news.extend([news(0x0B)] * 9)                  # many at once: the status line does
         a.news_text = ""
         a._clock(time.monotonic())

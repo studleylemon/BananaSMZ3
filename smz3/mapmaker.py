@@ -19,7 +19,7 @@ from .z3cpu import C, D_, I, M, N, V, X, Z, Cpu
 
 VERSION = "3"               # of the pictures: a folder of its own for each
 SIZES = (384, 192, 128, 64)     # a room's pictures: 6, 3, 2 and 1 pixels a tile
-WORLD = "world-4"           # the maps' file, and another number whenever something is added to it
+WORLD = "world-5"           # the maps' file, and another number whenever something is added to it
 MENUS = "menus-3"           # the item screens' file; another number whenever menus.py lays them out anew
 with open(os.path.join(ui.HERE, "data", "places.json"), encoding="utf-8") as _f:
     PLACES = json.load(_f)
@@ -186,6 +186,48 @@ def letters(sm):
             a, b = sm[at + n * 16 + y * 2:][:2]
             rows += [b"\0\0\0\0" if (a & b) >> x & 1 else b"\xe8\xf8\xf8\xff" for x in range(7, -1, -1)]
     return 26 * 8, 8, b"".join(rows)
+
+
+Z_TEXT = {ch: r * 16 + n for r, line in enumerate(("ABCDEFGHIJKLMNOP", "QRSTUVWXYZ -.,", "abcdefghijklmnop", "qrstuvwxyz  !?'", "0123456789",
+          "   +")) for n, ch in enumerate(line) if ch != " "}         # A Link to the Past's letters: 16 in a row of its tiles
+S_TEXT = dict({chr(65 + n): 0xE0 + n for n in range(26)}, **{ch: n for n, ch in enumerate("1234567890")})
+S_TEXT.update({"-": 0xCF, ".": 0xFA, ",": 0xFB, "'": 0xFD, "?": 0xFE, "!": 0xFF})       # and Super Metroid's
+CELL = {"z": (10, 18), "s": (10, 10)}       # of each in the picture, with the dark line around it
+
+
+def text(which, data, at):
+    """the letters a game tells of its items with, white with a dark line around, side by side in the order of the table"""
+    table, (w, h) = {"z": Z_TEXT, "s": S_TEXT}[which], CELL[which]
+    cells = []
+    for n in table.values():
+        lit = set()
+        for y in range(h - 2):
+            tile = n // 16 * 32 + n % 16 + y // 8 * 16 if which == "z" else n
+            a, b = data[at + tile * 16 + y % 8 * 2:][:2]
+            a, b = (b, a) if which == "s" and n < 10 else (a, b)        # (its digits have the two colours swapped)
+            lit |= {(x, y) for x in range(8) if (a & ~b) >> 7 - x & 1}
+        left = min((x for x, _ in lit), default=0)          # (each begins at its cell's left)
+        cells.append({(x - left, y) for x, y in lit})
+    near = [(i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+    out = b"".join(b"\xff\xff\xff\xff" if (x - 1, y - 1) in c else b"\x06\x0a\x0c\xff"
+                   if any((x - 1 + i, y - 1 + j) in c for i, j in near) else b"\0\0\0\0"
+                   for y in range(h) for c in cells for x in range(w))
+    return w * len(cells), h, out
+
+
+def spread(which, picture):
+    """{letter: (its place in text()'s picture, how wide it is with its line)}"""
+    (cw, _), (w, h, px) = CELL[which], picture
+    return {ch: (n * cw, max((x + 1 for x in range(cw) if any(px[(y * w + n * cw + x) * 4 + 3] for y in range(h))), default=0))
+            for n, ch in enumerate({"z": Z_TEXT, "s": S_TEXT}[which])}
+
+
+def z_text():
+    """A Link to the Past's letters in English: the Japanese game lacks them, samus.link's patch brings them"""
+    with open(os.path.join(ui.HERE, "data", "zsm.ips.gz"), "rb") as f:
+        whole = bytearray(0x600000)
+        rom.apply_ips(whole, rom.gunzip(f.read()))
+    return text("z", whole, 0x532000)
 
 
 def _lz(d, i):
@@ -447,6 +489,7 @@ def main(where, z3_path, z3_member, sm_path, sm_member):
         d.update({"s%d" % n: area(sm, n) for n in range(6)})
         d["marks"], d["signs"], d["letters"] = marks(z3, sm), signs(sm), letters(sm)
         d["station"] = station(sm)
+        d["text.z"], d["text.s"] = z_text(), text("s", sm, 0xD3200)
         _keep(path, d)
     say("world")
     path = os.path.join(where, MENUS)

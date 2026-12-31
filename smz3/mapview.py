@@ -64,6 +64,7 @@ class Atlas:
         self.folder = mapmaker.folder(app.store.folder)
         self.proc = None
         self.ready = self.world = self.menus = self.ending = False
+        self.letters = {}               # each game's own: mapmaker.spread()'s, for the fanfare
         self.error = ""
         self.asked, self.bad = set(), set()
         self.loading = set()
@@ -205,6 +206,8 @@ class Atlas:
     def _world(self, d):
         for n, p in d.items():
             self.app.backend.image("map." + n, *p, bottom=True)
+            if n.startswith("text."):
+                self.letters[n[5:]] = mapmaker.spread(n[5:], p)
         self.world, self.drawn = True, None
 
     def area(self, n, walked, yellow, red):
