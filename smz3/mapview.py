@@ -1890,7 +1890,7 @@ class MapView:
     def _fit(self, f, bar, h, zoom):
         """how a floor lies in the box, beside the bar with the floors -> (left, width, pixels a room and a tile, the
         size of the pictures it takes, the tiles of a cave)"""
-        x = max(4, self.box_x) + 60 if bar else self.box_x
+        x = max(4, self.box_x) + 54 if bar else self.box_x
         w = self.box_x + self.box_w - x
         fit = min((w - 8) / f["b"][2], (h - 8) / f["b"][3])
         # a small place fills the box too, but for a rim that the buttons on its doors need
@@ -1950,8 +1950,7 @@ class MapView:
         c.unclip()
         if bar:
             each = min(40, (h - 4) / len(floors))
-            tall = round(each * len(floors))
-            c.plate(edge, top + h - tall - 4, 56, tall + 8, c.th.back_low, c.th.edge)       # not a part of the map
+            c.plate(edge, top - 2, 56, h + 6, c.th.back_low, c.th.edge)         # from top to bottom: the map goes on beneath
             edge += 4
             for i, g in enumerate(floors):
                 y, on = top + h - (i + 1) * each, i == self.floor

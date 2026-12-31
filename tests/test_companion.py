@@ -2421,6 +2421,8 @@ class Play(unittest.TestCase):
         self.assertEqual((m.follow, m.view, m.inside, m.floor), (True, "z", "Eastern Palace", 0))
         tap(a, "floor:1")
         self.assertEqual((m.follow, m.floor), (False, 1))
+        strip = next(o for o in a.canvas.ops if o[0] == "r" and o[1] == 12 and o[3] == 56)     # the floors' own, all the way down
+        self.assertTrue(strip[2] <= m.box_y - m.box_h / 2 and strip[2] + strip[4] >= m.box_y + m.box_h / 2, strip)
         tap(a, "leave")
         self.assertIsNone(m.inside)
         self.assertEqual(m.outdoors()[1:], (111, 100))
