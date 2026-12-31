@@ -31,7 +31,8 @@
     "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.5.3/BananaSMZ3-2.5.3.zip",
     "version": "2.5.3",
     "sha256": "f05041d71c452ea80de7388440fb654518a7a59e0fd78ac098f041a4a43d2bb6",
-    "size": 4649852
+    "size": 4649852,
+    "notes": "**Fixed**\n- Better routes in Super Metroid. The route now knows which part of a room you are in, even when the nearest door is behind a wall or a floor. This fixes detours in West Ocean, Main Street, Big Pink, Aqueduct, Red Tower and many other rooms.\n- Routes no longer lead up through blocks that only crumble downward, and ask for Power Bombs where you need them."
    },
    "package": {
     "root": "bananasmz3",

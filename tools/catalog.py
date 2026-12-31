@@ -34,8 +34,12 @@ asset = rel["asset"].replace("{version}", version)
 try:
     with open(os.path.join(ROOT, "store", asset), "rb") as f:
         data = f.read()
+    # what is new in it, which the Store shows by an update: store/notes.md, "# version" and then the release's notes
+    head, _, notes = open(os.path.join(ROOT, "store", "notes.md"), encoding="utf-8").read().partition("\n")
+    if head.strip() != "# " + version or not notes.strip():
+        sys.exit("store/notes.md isn't about %s: write what is new in it there first" % version)
     mine["release"] = {"url": "https://github.com/%s/releases/download/%s%s/%s" % (rel["github"], rel["tag_prefix"], version, asset),
-                       "version": version, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+                       "version": version, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "notes": notes.strip()}
 except FileNotFoundError:       # (at GitHub, once a day: the package isn't in the repository, so what the catalog says of it stays)
     with open(os.path.join(ROOT, "store", "catalog.json"), encoding="utf-8") as f:
         mine["release"] = next(a["release"] for a in json.load(f)["apps"] if a["id"] == own["id"])

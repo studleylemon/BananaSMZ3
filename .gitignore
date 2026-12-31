@@ -4,6 +4,7 @@ prototype/
 *.zip
 # notes on publishing
 store/*.md
+!store/notes.md
 __pycache__/
 .DS_Store
 *.sfc
