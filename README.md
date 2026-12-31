@@ -58,9 +58,6 @@ roms/ports/smz3ds/
 **To update,** replace the `smz3ds` folder with the one from the newest release. Your games, saves and settings are
 kept elsewhere, in the card's `smz3` folder.
 
-**If you have BananaSMZ3,** this is the same app under its new name. Install SMZ3-DS as above, then delete
-`BananaSMZ3.sh` and the `bananasmz3` folder. Your games, saves and settings stay.
-
 ### 3. Play
 
 1. Open **SMZ3-DS** from the Ports shelf. If it isn't there yet, restart the handheld.

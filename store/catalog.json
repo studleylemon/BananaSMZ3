@@ -32,7 +32,7 @@
     "version": "3.0.0",
     "sha256": "2b17e59176d67aee4432f8d93da2900d9444e0c46369485300e7341acc1557ad",
     "size": 4676917,
-    "notes": "**New**\n- BananaSMZ3 is now called **SMZ3-DS**.\n\n**If you have BananaSMZ3**\n- Install SMZ3-DS once, then remove BananaSMZ3. Your games, saves and settings stay.\n- As a port: copy `SMZ3-DS.sh` and the `smz3ds` folder to `roms/ports`, then delete `BananaSMZ3.sh` and the `bananasmz3` folder."
+    "notes": "**New**\n- The app has a new name: **SMZ3-DS**.\n- A new title screen to go with it."
    },
    "package": {
     "root": "smz3ds",
