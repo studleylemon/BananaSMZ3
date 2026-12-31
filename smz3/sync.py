@@ -146,9 +146,10 @@ class Room:
 
     @property
     def spent(self):
-        """whether they are in Super Metroid with none left of the Power Bombs they found: the app has more, but not in a race"""
+        """whether they are in Super Metroid with none left of the Power Bombs they found, and no Bombs either: the app has
+        more, but not in a race"""
         it = self.items
-        return bool(it and it.get("game") == "sm" and it.get("out") and not self.race)
+        return bool(it and it.get("game") == "sm" and it.get("out") and not it["have"].get("bombs") and not self.race)
 
     @property
     def multiworld(self):

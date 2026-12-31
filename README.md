@@ -105,7 +105,7 @@ You can use one pack for both games, or a different one for each. It needs a see
 - Live maps of both games that follow you, with dungeons and caves
 - Pinch or use the slider to zoom Zelda's maps
 - Tap a room on Super Metroid's map to see its name
-- Out of Power Bombs and stuck? Get 5 more on the Items page, under Metroid (not in race seeds)
+- Out of Power Bombs, and no Bombs either? Get 5 more on the Items page, under Metroid (not in race seeds)
 - What you can reach now, by samus.link's own rules for your seed
 - A route to any Super Metroid item, station or warp
 - Warps between the games, elevators, save stations, bosses and their prizes

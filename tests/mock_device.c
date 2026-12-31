@@ -84,12 +84,12 @@ int drmModeCreateLease(int fd, const uint32_t *o, int n, int fl, uint32_t *id) {
   return open("/dev/null", O_RDWR);
 }
 
-typedef struct { uint32_t flags; void *format; int w, h, pitch; void *pixels; void *user; int locked; void *list; struct { int x, y, w, h; } clip; int own; } S;
+typedef struct { uint32_t flags; void *format; int w, h, pitch; void *pixels; void *user; int locked; void *list; struct { int x, y, w, h; } clip; int own, copies; } S;
 typedef struct { int x, y, w, h; } R;
 static S *mk(int w, int h, int pitch, void *px, uint32_t f) { S *s = NEW(S); s->w = w; s->h = h; s->pitch = pitch; s->pixels = px ? px : calloc(h, pitch); s->own = !px; s->format = (void *)(uintptr_t)f; s->clip.w = w; s->clip.h = h; return s; }
 S *SDL_CreateRGBSurfaceWithFormat(uint32_t fl, int w, int h, int d, uint32_t f) { return mk(w, h, w * 4, 0, f); }
 S *SDL_CreateRGBSurfaceWithFormatFrom(void *p, int w, int h, int d, int pitch, uint32_t f) { return mk(w, h, pitch, p, f); }
-int SDL_SetSurfaceBlendMode(S *s, int m) { return 0; }
+int SDL_SetSurfaceBlendMode(S *s, int m) { s->copies = !m; return 0; }
 void SDL_FreeSurface(S *s) { if (s->own) free(s->pixels); free(s); }
 int SDL_SetClipRect(S *s, const R *r) {
   R c = {0, 0, s->w, s->h};
@@ -104,12 +104,25 @@ int SDL_FillRect(S *d, const R *r, uint32_t c) {
   return 0;
 }
 int SDL_FillRects(S *d, const R *r, int n, uint32_t c) { for (int i = 0; i < n; i++) SDL_FillRect(d, r + i, c); return 0; }
+static void cut(int *a, int *n, int *b, int *m, int lo, int size) {   // (as SDL's: what is beyond the clip goes, and the rest to whole pixels)
+  double k = (double)*m / *n, s0 = *a, s1 = *a + *n, d0 = *b - lo, d1 = d0 + *m;
+  if (d0 < 0) { s0 -= d0 / k; d0 = 0; }
+  if (d1 > size) { s1 -= (d1 - size) / k; d1 = size; }
+  *a = round(s0); *n = round(s1 - s0); *b = lo + round(d0); *m = round(d1 - d0);
+}
 int SDL_UpperBlitScaled(S *s, const R *sr, S *d, R *dr) {
   R from = {0, 0, s->w, s->h}, to = {0, 0, d->w, d->h}; if (!sr) sr = &from; if (!dr) dr = &to;
+  if (sr->w <= 0 || sr->h <= 0 || dr->w <= 0 || dr->h <= 0) return 0;
+  from = *sr; to = *dr; sr = &from; dr = &to;
+  cut(&from.x, &from.w, &to.x, &to.w, d->clip.x, d->clip.w); cut(&from.y, &from.h, &to.y, &to.h, d->clip.y, d->clip.h);
+  if (from.x + from.w > s->w) from.w = s->w - from.x;
+  if (from.y + from.h > s->h) from.h = s->h - from.y;
+  if (from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0) return 0;
   for (int y = 0; y < dr->h; y++) for (int x = 0; x < dr->w; x++) {
     if (!in(d, dr->x + x, dr->y + y)) continue;
     uint32_t p = *at(s, sr->x + x * sr->w / dr->w, sr->y + y * sr->h / dr->h);
     if ((uintptr_t)s->format == 0x16762004) p = (p & 0xFF00FF00) | (p & 255) << 16 | (p >> 16 & 255);
+    if (s->copies) { *at(d, dr->x + x, dr->y + y) = p; continue; }
     uint32_t a = p >> 24, *o = at(d, dr->x + x, dr->y + y), v = a + (*o >> 24) * (255 - a) / 255;
     for (int k = 16; k >= 0; k -= 8) v = v << 8 | (((p >> k & 255) * a + (*o >> k & 255) * (255 - a)) / 255);
     *o = v;

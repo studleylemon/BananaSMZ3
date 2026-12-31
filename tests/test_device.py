@@ -373,6 +373,24 @@ for away in (True, False):
     assert red == sorted(red, reverse=away) and max(red) > 300, red
 pw, ph, px = b.photo()                                          # a screenshot is what the panel shows
 assert (pw, ph, px) == (bottom.w, bottom.h, pic(bottom))
+# a picture at three times its size that goes on beyond its window lies where one would that doesn't, to the pixel
+b.image("grid", 64, 64, b"".join(bytes((x * 4, y * 4, 128, 255)) for y in range(64) for x in range(64)))
+for x in range(-7, 1):
+    for y in (-5, -1, 40):
+        for sheet in (False, True):
+            ops = [("i", "grid", 0, 0, 64, 64, x + 10, y + 10, 192, 192, 0)]
+            b.last = [None, None]
+            b.present(None, [("r", 0, 0, 640, 480, "#000000", 0), ("c", 10, 10, 150, 140)] + (
+                [("s", 10, 10, 150, 140, 10, 10, tuple(ops))] if sheet else ops) + [("u",)])
+            p, k = b.display.panels[1], b.display.panels[1].w / 640
+            got = pic(p)
+            for of in range(64):
+                for part in (0, 1, 2) if k == 1 else (1,):
+                    for sx, sy in ((of, 20), (20, of)):
+                        px, py = x + 10 + sx * 3 + part, y + 10 + sy * 3 + part
+                        if 10 <= px < 159 and 10 <= py < 149:
+                            at = (int((py + .5) * k) * p.w + int((px + .5) * k)) * 4
+                            assert (got[at + 2], got[at + 1]) == (sx * 4, sy * 4), (x, y, sheet, sx, sy, got[at:at + 4])
 # from one page to another: the new one within a circle that grows, or the old one within one that shrinks
 def flat(color):
     b.last = [None, None]

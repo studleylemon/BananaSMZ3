@@ -387,6 +387,7 @@ class Painter:
         self.swift = {}             # for _swift: (name, part, w, h) -> (surface, the part in it), and so on
         self.hems, self.cuts, self.solid = {}, {}, NOWHERE              # for _hem, _cut, _sheet
         self.extra = self.pins = None               # for _grow
+        self.copied = None                          # the ground of a sheet while that is drawn
         self.backs = {}             # backdrops at the panel's size, without alpha: quick to copy
 
     def _box(self, x, y, w, h):
@@ -708,9 +709,11 @@ class Painter:
                 if first[0] == "i" and first[1] in self.images:
                     pic = self.images[first[1]][1]
                     self.sdl.SDL_SetSurfaceBlendMode(pic, 0)        # (there is nothing under it: only copied)
+                self.copied = pic
                 try:
                     self._draw(op[7][:1], (0, 0, w, h), False)
                 finally:
+                    self.copied = None
                     if pic:
                         self.sdl.SDL_SetSurfaceBlendMode(pic, 1)
                 self._draw(op[7][1:], (0, 0, w, h), False)
@@ -924,9 +927,31 @@ class Painter:
                     other = self._resized(op[1], op[2:6], box.w, box.h)
                 if other:
                     s.SDL_UpperBlit(other, None, self.surface, C.byref(box))
-                else:
+                elif box.x >= clip[0] and box.y >= clip[1] and box.x + box.w <= clip[2] and box.y + box.h <= clip[3]:
                     s.SDL_UpperBlitScaled(pic, C.byref(part), self.surface, C.byref(box))
+                else:
+                    self._scaled(pic, part, box, clip)
         return touched
+
+    def _scaled(self, pic, part, box, clip):
+        """a picture at another size that goes on beyond the clip: whole pixels of it, to beyond the edge, and only then cut.
+        SDL would shift all of it a little otherwise, away from what is drawn on top of it"""
+        ex, ey = box.w / part.w, box.h / part.h
+        a, b = max(0, int((clip[0] - box.x) // ex)), max(0, int((clip[1] - box.y) // ey))
+        e, f = min(part.w, int((clip[2] - box.x) // ex) + 1), min(part.h, int((clip[3] - box.y) // ey) + 1)
+        if box.w * box.h <= 90000:                  # (a small one looks the same wherever it is cut)
+            a, b, e, f = 0, 0, part.w, part.h
+        if e <= a or f <= b:
+            return
+        x, y = box.x + round(a * ex), box.y + round(b * ey)
+        w, h = box.x + round(e * ex) - x, box.y + round(f * ey) - y
+        if w <= 0 or h <= 0:
+            return
+        to, whole = self._spare(w, h), pic is self.copied
+        self.sdl.SDL_SetSurfaceBlendMode(pic, 0)
+        self.sdl.SDL_UpperBlitScaled(pic, C.byref(Rect(part.x + a, part.y + b, e - a, f - b)), to, C.byref(Rect(0, 0, w, h)))
+        self.sdl.SDL_SetSurfaceBlendMode(pic, 0 if whole else 1)
+        self._lay(to, w, h, (0, 0, w, h) if whole else NOWHERE, x, y, clip)
 
 
 # ---- buttons and touch -----------------------------------------------------

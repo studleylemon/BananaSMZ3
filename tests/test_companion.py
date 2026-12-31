@@ -5742,7 +5742,8 @@ class PowerBombs(unittest.TestCase):
             a.tick(0)
             return any(h["key"] == "bombs" for h in a.canvas.hits)
         out = {"game": "sm", "have": {"pb": 5}, "done": set(), "been": b"", "out": True}
-        for items, want in ((None, False), (out, True), (dict(out, game="z3"), False), (dict(out, out=False), False), (out, True)):
+        for items, want in ((None, False), (out, True), (dict(out, game="z3"), False), (dict(out, out=False), False),
+                            (dict(out, have={"pb": 5, "bombs": 1}), False), (out, True)):
             r.items = items
             self.assertEqual(shows(), want, items)
         with unittest.mock.patch.object(game, "add_power_bombs", return_value=5) as add:
@@ -5782,6 +5783,8 @@ class PowerBombs(unittest.TestCase):
         self.assertEqual(said(have, "load", out), "")           # nor with a state
         self.assertEqual(said(dict(have, game="z3"), out), "")  # nor on the way in from Zelda
         self.assertEqual(said(have, dict(out, game="z3")), "")
+        bombs = {"pb": 5, "mail": 0, "bombs": 1}                # with Bombs they get on without
+        self.assertEqual(said(dict(have, have=bombs), dict(out, have=bombs)), "")
         said(have, out)
         a.toast_text = ""
         r._look = lambda e: None
