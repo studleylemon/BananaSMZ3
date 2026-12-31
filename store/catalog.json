@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.8.1/BananaSMZ3-2.8.1.zip",
-    "version": "2.8.1",
-    "sha256": "972eb8e091552c25a3b3bc935b9b22728793cef316524dae2474ebb68d7e1f3b",
-    "size": 4673723,
-    "notes": "**New**\n- Where a route has to go back the way it came, the line now draws a small loop\n\n**Fixed**\n- The route line no longer doubles back by mistake in Big Pink and a few other rooms\n- Power Bombs are only offered in the yellow spots on the map, where you could be stuck"
+    "url": "https://github.com/studleylemon/BananaSMZ3/releases/download/v2.9.0/BananaSMZ3-2.9.0.zip",
+    "version": "2.9.0",
+    "sha256": "dce8030c812fd558dc5ba7f0d8c37e5660275d450318ad259ecbf0d7d8feef5f",
+    "size": 4674815,
+    "notes": "**New**\n- The left stick moves Link and Samus too. The D-pad still works.\n- Zelda caves with several floors, like Paradox Cave, have floor buttons on the map, just like the castles.\n- Routes are beginner friendly: they ask for a simple wall jump or two at most.\n\n**Fixed**\n- The Zelda map opens faster the first time.\n- Routes to save and refill stations stop where you can't get through yet, like the one below Dachora Room without the Speed Booster."
    },
    "package": {
     "root": "bananasmz3",
