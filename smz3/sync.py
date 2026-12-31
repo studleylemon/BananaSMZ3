@@ -79,6 +79,8 @@ class Room:
         self.reach = None                   # logic.reach()'s: what they can get now, and after a boss
         self.player = None                  # logic.now()'s, for the ways there
         self.counted = None
+        self.quarter = None                 # of a room of Zelda's, the one they stand in: (room, its bit in "been")
+        self.stepped = threading.Event()    # they went into another one
         self.crossing = None                # another world they are on their way to: "s", "z", "light", "dark" or, by
         # elevator or tunnel, a key of zebes.RIDES, or voyage.STARTS'; "bird": by the flute; "": to none after all
         self._race = None, False            # (the worlds it was looked up in, race's answer)
@@ -404,7 +406,7 @@ class Room:
         self.checks = game.checks_for(chest_table)
         self.rules = rules
         self.seen = self.had = None
-        self.items = self.reach = self.player = self.counted = self.mail = self.where = self.outdoors = self._side = None
+        self.items = self.reach = self.player = self.counted = self.quarter = self.mail = self.where = self.outdoors = self._side = None
         self.resting = self.crossing = self.about = self.place = self.ride = self.leapt = None
         self.leap, self.menu_at, self.idles, self.entered = False, None, False, 0
         self.flies = False
@@ -418,7 +420,14 @@ class Room:
     def _game_loop(self):
         look = 0
         while not self.closed:
-            time.sleep(TICK)
+            if self.stepped.wait(TICK):         # (told at once, not with the next look at what they have)
+                self.stepped.clear()
+                try:
+                    if self.items and self.counted:
+                        self._reckon(self.items, self.counted[1])
+                except Exception:               # (the next look tells of it)
+                    pass
+                continue
             emu = self.emu
             if emu is None:
                 continue
@@ -477,13 +486,7 @@ class Room:
                 self.g["beat"] = beat                   # (for the main menu)
                 self.store.save()
             sent = self.owed[:self.mail["rptr"]] if self.multiworld and self.mail else []
-            count = items, [o[2] for o in sent]
-            if self.rules and count != self.counted:
-                self.reach, self.counted = logic.reach(self.rules, *count), count
-                player = logic.now(self.rules, *count)
-                player.key = time.monotonic()        # (which one this is, for who keeps an answer)
-                self.player = player                 # (whole at once: the map is drawn meanwhile)
-                self.changed()
+            self._reckon(items, [o[2] for o in sent])
             was = self.items if self.loads == emu.loads else None
             if self.loads != emu.loads:
                 self.loads, self.seen, self.had, self.ran_out = emu.loads, None, None, False
@@ -497,6 +500,19 @@ class Room:
             if self.strolled and time.monotonic() - self.saved_at > 60:
                 self.strolled, self.saved_at = False, time.monotonic()
                 self.store.save()
+
+    def _reckon(self, items, sent):
+        """what is within reach with that"""
+        at, been = self.quarter, items.get("been", b"")
+        if at and at[0] < len(been) and not been[at[0]] & at[1]:        # (the game notes it a little later)
+            items = dict(items, been=been[:at[0]] + bytes((been[at[0]] | at[1],)) + been[at[0] + 1:])
+        count = items, sent
+        if self.rules and count != self.counted:
+            self.reach, self.counted = logic.reach(self.rules, *count), count
+            player = logic.now(self.rules, *count)
+            player.key = time.monotonic()           # (which one this is, for who keeps an answer)
+            self.player = player                    # (whole at once: the map is drawn meanwhile)
+            self.changed()
 
     def _taken(self, done):
         """what is taken now, or None. It counts, or counts no more, once seen twice: not a slip while the game
@@ -596,6 +612,11 @@ class Room:
             if p == self.where:
                 continue
             self.where = p
+            if not (p and p.get("moves")):          # (on the way through a door they are in neither)
+                at = logic.quarter(p["room"], p["x"], p["y"]) if p and "room" in p else None
+                if at != self.quarter:
+                    self.quarter = at
+                    self.stepped.set()
             self.outdoors = p if p and "w" in p else self.outdoors if p else None
             if self.watched:
                 self.moved()

@@ -556,8 +556,15 @@ def inventory(seed, items, received=()):
 
 
 _SEWERS, _CELLS = {348, 349, 350}, {353, 354}
+
+
+def quarter(room, x, y):
+    """(the room, the bit read_items()'s been has for that part of it). x, y: in the room's tiles"""
+    return room, 8 >> int(x >= 32) + 2 * int(y >= 32)
+
+
 # where each treasure indoors lies: (room, the quarter's bit in read_items()'s been)
-_LIES = {i: (r, 8 >> int(x % 64 >= 32) + 2 * int(y % 64 >= 32))
+_LIES = {i: quarter(r, x % 64, y % 64)
          for p in PLACES["places"].values() for f in p for x, y, _, ids in f["i"] for i in ids
          for gx, gy, r in f["r"] if (gx, gy) == (x // 64, y // 64)}
 

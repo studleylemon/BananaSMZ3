@@ -2247,6 +2247,44 @@ class Play(unittest.TestCase):
         no, idle, now = (False, False), (True, False), (False, True)
         self.assertEqual(seen, [no] * 4 + [idle] * 4 + [now, now, idle, now])     # (without the way there, too)
 
+    def test_what_they_walked_up_to_is_within_reach_at_once(self):
+        """Blind, without the small key the rules ask for: as they come in, before the next look at the game's memory"""
+        a, r, room = screen(map_show=mapview.CAN)
+        blind, lair = 416, logic._LIES[416]
+        self.assertEqual(lair, logic.quarter(0xAC, 50, 50))
+        room.rules = logic.Seed()
+        room.items = {"game": "z3", "done": set(), "been": bytes(0x128), "have": {
+            "sword": 2, "pearl": 1, "hammer": 1, "glove": 2, "mirror": 1, "flippers": 1, "agahnim": 1, "bigkeys": ["TT"]}}
+        room._reckon(room.items, [])
+        self.assertIn(414, room.reach[0])                       # (they can get into the place)
+        self.assertNotIn(blind, room.reach[0])
+        room.emu = type("E", (), {"sram": 1, "running": True, "paused": False, "fresh": True, "loads": 0, "tuner": None,
+                                  "quiet_until": 0, "held": set(), "find_memory": lambda s: False})()
+        at = {"g": "z", "room": 0xBC, "door": 0, "x": 50, "y": 5}
+        real, where.ask, room.closed = where.ask, lambda emu, flag, tell=None: dict(at), False
+        room._look = lambda emu: None
+        loops = [threading.Thread(target=t, daemon=True) for t in (room._where_loop, room._game_loop)]
+        try:
+            for t in loops:
+                t.start()
+            self.assertTrue(until(a, lambda: room.quarter == logic.quarter(0xBC, 50, 5)))
+            self.assertFalse(until(a, lambda: blind in room.reach[0], .4))
+            at.update(room=0xAC, y=60, moves=1)                 # through the door
+            self.assertFalse(until(a, lambda: blind in room.reach[0], .4))
+            del at["moves"]
+            told = []
+            room.changed = lambda: told.append(blind in room.reach[0])
+            self.assertTrue(until(a, lambda: blind in room.reach[0], 1))
+            self.assertTrue(until(a, lambda: True in told, 1))  # and the page is drawn anew with it
+        finally:
+            room.closed = True
+            for t in loops:
+                t.join(3)
+            where.ask = real
+        self.assertEqual(room.items["been"], bytes(0x128))      # (what the game itself says stays as it is)
+        room._reckon(dict(room.items, done={blind}), [])
+        self.assertNotIn(blind, room.reach[0])
+
     def test_a_boss_of_zelda_that_keeps_one_waiting(self):
         """each as it was seen in the running game: (kind, what it does, since, state, armor)"""
         m = bytearray(0x20000)
