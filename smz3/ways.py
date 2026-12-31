@@ -9,6 +9,8 @@ _CHUTE = "Morph and (Fly or SpeedBooster and UsePB)", "SpeedBooster or Morph and
 _SEA = tuple("Super and (%s)" % k for k in ("Gravity", _CLIMB[1]))
 _DIVE = "Gravity and SpaceJump", "Gravity or HiJump"
 _SPIKES = "(Grapple or SpaceJump or Varia and Energy >= 2 or Energy >= 3)", "(Varia or Energy >= 1)"
+# a climb with nothing to stand on, more than the wall jump or two a route may ask for
+_HIGH, _SHEER = "Fly or HiJump", "Fly"
 _WORST = "Fly and UsePB", "WorstRoom"
 WAYS = {
     # Crateria
@@ -40,13 +42,13 @@ WAYS = {
                                  "20": "True"}),
     0x9C07: ("0 i17 | i18 | i19", {"01": (_BLAST, "Passages or Morph and ScrewAttack"), "02": "Morph", "10": "True",
                                    "20": "Morph"}),
-    0x9CB3: ("0 | 1 | 2", {"01": _WALL, "10": _WALL, "12": "True", "21": "SpeedBooster or Fly"}),
+    0x9CB3: ("0 | 1 | 2", {"01": _WALL, "10": _WALL, "12": "SpeedBooster", "21": "SpeedBooster or Fly"}),
     0x9D19: ("0 1 7 i21 i22 | 3 | 4 | 5 | 6 | 8 | i23 | 2", {
         "01": "Morph", "10": "Morph", "02": _BLAST, "20": _BLAST, "03": "UsePB", "30": "Morph", "04": "UsePB",
         "40": "UsePB", "70": "True", "05": ("False", "Passages and Super"), "50": "Passages and Super", "06": _BLAST, "60": _BLAST}),
     0x9DC7: ("0 | 1", {"10": "True"}),
     0x9E11: ("0 | 1 | i24", {"02": ("UsePB and Super and Energy >= 1", "UsePB and Super"), "21": _BLAST}),
-    0x9E52: ("0 1 i25 | 2", {"01": "True", "10": (
+    0x9E52: ("0 i25 | 2 | 1", {"01": "True", "02": _HIGH, "20": "True", "21": "True", "10": (
         "Morph and Wave and (Ice or HiJump or SpaceJump)", "Morph and BlueGate and (Ice or HiJump or SpringJump or Fly)")}),
     0x9E9F: ("0 | 1 2 3 i26 | i27", {"01": "UsePB", "10": "UsePB", "12": "UsePB", "21": "UsePB", "02": _BLAST,
                                      "20": _BLAST}),
@@ -56,7 +58,7 @@ WAYS = {
     0xA0D2: ("0 | 1 | i33", {"02": "SpeedBooster and (Energy >= 1 or Gravity)", "20": "True"}),
     0xA011: ("0 1 i30 | 2 3", {"01": "True"}),
     0xA130: ("0 | 1", {"01": ("UsePB and Wave and Energy >= 1", "UsePB and (Wave or Super)"), "10": "True"}),
-    0xA253: ("0 | 1 | 2 | 3 4", {"10": ("UsePB or Ice", "True"), "01": "True", "12": "UsePB", "21": "UsePB",
+    0xA253: ("0 | 1 | 2 | 3 4", {"10": ("Ice or Fly and UsePB", "Ice or Fly"), "01": "True", "12": "UsePB", "21": "UsePB",
                                  "31": ("Ice or HiJump or SpaceJump", "Ice or SpringJump or HiJump or Fly"),
                                  "13": "True"}),
     0xA293: ("0 | 1", {"10": ("Grapple or SpaceJump", "Grapple or SpaceJump or (Ibj or HiJump and SpeedBooster or "
@@ -84,7 +86,9 @@ WAYS = {
     0xAA0E: ("0 | 1 | i54", {"20": "Super", "21": "True", "10": "Super and (Fly or Grapple or HiJump and SpeedBooster)", "12": ("Fly or Grapple or HiJump and SpeedBooster",
                                   "Fly or Grapple or HiJump and (SpeedBooster or SpringJump or Varia and Ice)")}),
     0xAA41: ("0 i56 | 1 | i55", {"01": "Morph", "10": "Morph", "02": "Morph", "20": "Morph"}),
-    0xAA82: ("0 2 3 | 1", {"01": ("Fly or HiJump or Grapple", "True"), "10": "True"}),
+    0xAA82: ("0 | 1 | 2 3", {"01": ("Fly or HiJump or Grapple", "True"), "10": "True", "02": "True", "12": "True",
+                              "20": "Fly or HiJump or Grapple", "21": "Fly or HiJump or Grapple"}),
+    0xAB07: ("0 1 | 2 3", {"01": "True", "10": _SHEER}),
     0xAB3B: ("0 | i58", {"01": "Morph", "10": "Morph"}),
     0xAB64: ("0 | 1", {"01": "Super"}),
     0xAB8F: ("0 | 1 | i59", {"01": (_CHUTE[0], "SpaceJump or Morph or Grapple or HiJump and SpeedBooster"),
@@ -94,7 +98,8 @@ WAYS = {
         "01": ("Fly or Grapple and Morph and (SpeedBooster or Passages) or HiJump or Ice", "Super"), "10": "True", "02": _BLAST, "20": _BLAST, "03": ("Bubble", "True"),
         "30": "True", "04": ("Bubble", "Super"), "40": "True"}),
     0xAD5E: ("0 1 2 3 | 4", {"10": _BLAST}),
-    0xADAD: ("0 1 i67 | 2", {"01": ("Morph", "Morph or Grapple or HiJump and Varia or SpaceJump"), "10": "True"}),
+    0xADAD: ("0 i67 | 2 | 1", {"01": ("Morph", "Morph or Grapple or HiJump and Varia or SpaceJump"), "10": "True",
+                               "02": "True", "12": "True", "20": _HIGH, "21": "Morph and (%s)" % _HIGH}),
     0xAE32: ("0 | 1", {"01": ("Morph and Gravity", "Morph and Varia"), "10": "Morph"}),
     0xAE74: ("0 1 2 | 3", {"01": ("Morph and Wave", "Morph and BlueGate"), "10": ("UsePB and Super", "UsePB")}),
     0xAF14: ("0 | 1", {"01": _DIVE, "10": (_DIVE[0], "SpaceJump")}),
@@ -113,14 +118,15 @@ WAYS = {
         "21": "Morph and BombWalls"}),
     0xB457: ("0 | 1", {"01": "BombWalls", "10": "BombWalls"}),
     0xB4AD: ("0 1 | 2", {"10": _WORST, "01": "BombWalls"}),
-    0xB4E5: ("0 | 1", {"01": "Exit", "10": "True"}),
+    0xB4E5: ("0 | 1", {"01": "Exit", "10": _SHEER}),
     0xB510: ("0 1 i74 | 2", {"01": _BLAST}),
     0xB55A: ("0 1 | i75", {"01": ("True", _BLAST), "10": "True"}),
     0xB585: ("0 | 1 2 3", {"01": _BLAST, "10": _BLAST}),
     0xB5D5: ("0 | 1 | i76", {"01": "UsePB", "10": "UsePB", "12": "UsePB", "21": "UsePB"}),
     0xB656: ("0 | 1 | i77", {"01": "Morph", "10": "Morph", "12": ("True", "Morph and BombWalls"), "21": "Morph",
                              "02": "Morph and BombWalls"}),
-    0xB6C1: ("0 | 1 | 2 i79", {k: "BombWalls" for k in ("01", "10", "02", "20", "12", "21")}),
+    0xB6C1: ("0 | 1 | 2 i79", {k: "BombWalls and (%s)" % _HIGH if k in ("10", "20") else "BombWalls"
+                                   for k in ("01", "10", "02", "20", "12", "21")}),
     # the Wrecked Ship
     0xC98E: ("0 | 1 2 | i129 | i130", {
         # (nothing leads down from the corridor at the top, behind West Ocean's door)
@@ -142,12 +148,12 @@ WAYS = {
                                       "Fly or SpeedBooster or Grapple or SpringJump and (Gravity or HiJump)"),
                                "10": "True"}),
     0xD08A: ("0 | 1", {"01": "Super"}),
-    0xD0B9: ("1 2 3 | 4 | 0 5", {"01": "Morph", "10": "Morph", "02": _CLIMB, "20": "True"}),
+    0xD0B9: ("1 2 3 | 4 | 0 | 5", {"01": "Morph", "10": "Morph", "02": _CLIMB, "20": "True", "03": _CLIMB, "30": "True"}),
     0xD104: ("0 | 1", {"01": "Morph", "10": "Morph"}),
     0xD16D: ("0 | 1", {"01": "Morph", "10": "Morph"}),
     0xD1A3: ("0 2 | 1", {"01": "Super and Passages and (Gravity or Ice or HiJump and SpringBall)", "10": "True"}),
     0xD1DD: ("0 1 i142 | 2", {}),
-    0xD21C: ("0 1 | 2 3", {"01": "Morph", "10": "Morph"}),
+    0xD21C: ("0 1 | 2 3", {"01": "Morph", "10": "Morph and (%s)" % _HIGH}),
     0xD2AA: ("0 | i143", {"01": ("ScrewAttack or Plasma",
                                  "Charge and Energy >= 3 or ScrewAttack or Plasma or SpeedBooster"), "10": "True"}),
     0xD387: ("0 | 1", {"01": ("HiJump or Fly", "HiJump or SpringJump or Fly or SpeedBooster"), "10": "True"}),
@@ -204,7 +210,8 @@ DEAD = {0xC98E, 0xCAAE, 0xCAF6, 0xCC27, 0xCDA8, 0xCDF1, 0xCE40, 0xCE8A, 0xCCCB} 
 SHORT = {0x95FF: ("1", "0", 1.1, -1, 2, .15), 0x91F8: ("2", "0", -1, 1.5, 1.5, 2.6)}
 # rooms where the nearest door can be one beyond a floor or a wall: room -> (a point one walks to from there, from x, y
 # to x, y in squares, the first's middle at 0). Each holds only places from where the nearest one can't be got to
-ABOVE = {0x93FE: (("3", -1, -1, 1.38, 1.85), ("3", 1.38, -1, 4.7, 1.7), ("3", 4.7, -1, 5.5, 1.85), ("3", 5.5, -1, 8, .9),
+ABOVE = {0x9E52: (("0", -.5, .3, 2.4, 1.2),), 0xADAD: (("1", -.5, .4, 3.2, 1.6),), 0xD0B9: (("3", 4.3, .5, 5.7, 1.4),),
+    0x93FE: (("3", -1, -1, 1.38, 1.85), ("3", 1.38, -1, 4.7, 1.7), ("3", 4.7, -1, 5.5, 1.85), ("3", 5.5, -1, 8, .9),
                   ("0", .75, 2.17, 8, 4.9), ("0", -1, 2.7, .75, 4.9), ("0", 1.9, 4.9, 8, 9)),
     0x96BA: (("3", .62, 4.51, 1.38, 7.56),),
     0x99BD: (("i9", -.12, .14, .12, .56), ("0", -.12, 1.2, .12, 2.56)),
@@ -277,7 +284,7 @@ FOES = {
     0xA56B: {0: ("True", "True")}, 0xA75D: {0: ("ScrewAttack",)}, 0xA788: {0: ("True",), 1: ("True",)},
     0xA7B3: {0: ("True",), 1: ("True",)}, 0xA815: {3: ("True",)}, 0xA865: {0: ("(Morph and Bombs)",)},
     0xA923: {0: ("True",)}, 0xAA0E: {0: ("True",), 1: ("True",), 2: ("True",)},
-    0xAA82: {0: ("True", "True"), 1: ("True", "True")}, 0xAB07: {0: ("True",)},
+    0xAA82: {0: ("True", "True"), 1: ("True", "True"), 2: ("True", "True")}, 0xAB07: {0: ("True",), 1: ("True",)},
     0xAB3B: {0: ("True", "True"), 1: ("True", "True")}, 0xAB64: {0: ("True", "True"), 1: ("True", "True")},
     0xAC5A: {0: ("(Morph and Bombs) or Charge or Plasma or ScrewAttack",)}, 0xAC83: {0: ("True",), 1: ("True",)},
     0xACB3: {0: ("True",), 1: ("True",), 3: ("True",), 4: ("True",)}, 0xACF0: {0: ("True",)}, 0xAD5E: {0: ("True",)},
@@ -295,7 +302,7 @@ FOES = {
     0xCD5C: {0: ("(Morph and Bombs) or Charge or Plasma or ScrewAttack",)},
     0xCDF1: {0: ("(Morph and Bombs) or Charge or Plasma or ScrewAttack",)},
     0xCF80: {0: ("True", "True"), 1: ("True", "True")}, 0xCFC9: {0: ("True",), 1: ("True",), 2: ("True",)},
-    0xD08A: {0: ("True",), 1: ("True",)}, 0xD0B9: {0: ("True",), 1: ("True",), 2: ("True",)},
+    0xD08A: {0: ("True",), 1: ("True",)}, 0xD0B9: {0: ("True",), 1: ("True",), 2: ("True",), 3: ("True",)},
     0xD104: {0: ("True", "True"), 1: ("True", "True")}, 0xD13B: {0: ("True", "True")},
     0xD16D: {0: ("Charge or Plasma or ScrewAttack",), 1: ("Charge or Plasma or ScrewAttack",)},
     0xD1A3: {0: ("True",), 1: ("True",)}, 0xD1DD: {0: ("True",)}, 0xD21C: {0: ("True",), 1: ("True",)},

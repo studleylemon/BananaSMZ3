@@ -383,9 +383,10 @@ class Route:
 # nooks with a treasure whose blocks stay broken once one is in, so that they let one out again; these two don't
 SPENT = {(0x9E11, "i24"), (0xC98E, "i130")}
 # rooms where a rule asks for Power Bombs and no such block is in the way: a tunnel whose glass stays broken for good,
-# and two of Norfair's, where it stands for a way around; and two where Bombs do too, as only the rule for Hard has it
+# and two of Norfair's, where it stands for a way around; and two where Bombs do too, as only the rule for Hard has it,
+# and Red Tower, where who can fly gets up without any
 SHIP = 0x91F8
-CLEAR, HARD = {0xCEFB, 0xAF72, 0xAE74}, {0xB4AD, 0xB40A}
+CLEAR, HARD = {0xCEFB, 0xAF72, 0xAE74}, {0xB4AD, 0xB40A, 0xA253}
 BLAST = {(0xA253, "2")}         # Red Tower's yellow door: the Power Bomb for the blocks beside it opens it too
 
 

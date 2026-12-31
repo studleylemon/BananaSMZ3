@@ -6279,12 +6279,91 @@ class Route(unittest.TestCase):
                 (0xA815, "2", "0", (), False), (0xA815, "0", "1", ("speed",), True), (0xA815, "1", "3", ("pb",), False),
                 (0xAA0E, "i54", "1", ("super",), True), (0xAA0E, "i54", "0", ("super", "grapple"), False),
                 (0x9CB3, "1", "0", ("speed", "space"), True), (0x9CB3, "2", "0", ("speed", "space", "bombs"), False),
-                (0x9CB3, "1", "2", ("speed",), True), (0x99BD, "3", "i9", ("morph",), True), (0x99BD, "0", "i9", (), False),
+                (0x9CB3, "1", "2", ("speed",), False), (0x9CB3, "1", "2", (), True), (0x99BD, "3", "i9", ("morph",), True), (0x99BD, "0", "i9", (), False),
                 (0xB510, "2", "0", (), False), (0xB510, "0", "2", (), True), (0xD617, "1", "0", ("speed",), False),
                 (0xD5A7, "0", "1", ("pb",), False), (0xD646, "3", "2", (), False), (0xD646, "0", "3", (), True),
                 (0xD69A, "0", "1", (), False), (0xD69A, "1", "0", (), True), (0x9E11, "1", "i24", (), False),
                 (0xC98E, "0", "2", (), False), (0xC98E, "0", "1", (), False), (0xC98E, "1", "2", (), True)):
             self.assertEqual(way(room, a, b, *without), there, (hex(room), a, b, without))
+
+    def test_no_climb_beyond_a_wall_jump_or_two(self):
+        """a route is for beginners: up a sheer shaft only with what lifts one, or where the game itself teaches it"""
+        have = {"morph": 1, "missile": 50, "super": 20, "pb": 20, "etank": 6, "screw": 1, "varia": 1, "gravity": 1}
+        def way(room, a, b, hard=False, square=None, **more):
+            seed = logic.Seed()
+            seed.hard = hard
+            r = route.Route(logic.now(seed, {"have": dict(have, **more), "done": set()}), b"\xff" * 0xA8)
+            start = r.start(room, square, by=route.above(room, *square)) if square else {(room, a): 0}
+            seen, todo = set(start), list(start)
+            while todo:                                         # (inside the room only)
+                for to, _, rules in r.out(todo.pop()):
+                    if to not in seen and to[0] == room and all(map(r.ok, rules)):
+                        seen.add(to)
+                        todo.append(to)
+            return (room, b) in seen
+        for hard in (False, True):
+            for room, a, b, lifts in (
+                    (0x9E52, "0", "1", ("hijump", "space", "bombs")), (0x9E52, "i25", "1", ("hijump", "space")),
+                    (0xA253, "1", "0", ("ice", "space", "bombs")), (0xAB07, "2", "1", ("space", "bombs")),
+                    (0xAB07, "3", "0", ("space",)), (0xADAD, "1", "0", ("hijump", "space")), (0xB4E5, "1", "0", ("space",)),
+                    (0xB6C1, "1", "0", ("hijump", "space")), (0xB6C1, "2", "0", ("hijump", "space")),
+                    (0xAA82, "2", "0", ("hijump", "grapple", "space")), (0xD0B9, "0", "5", ("space", "grapple")),
+                    (0xD21C, "2", "0", ("hijump", "space"))):
+                if (room, hard) == (0xD0B9, True):
+                    continue                                    # (Hard's own rule for that sea asks for less)
+                self.assertFalse(way(room, a, b, hard), (hex(room), a, b, hard))
+                for lift in lifts:
+                    self.assertTrue(way(room, a, b, hard, **{lift: 1}), (hex(room), a, b, hard, lift))
+            for room, a, b in ((0x9E52, "1", "0"), (0xA253, "0", "1"), (0xAB07, "0", "3"), (0xADAD, "0", "1"),
+                               (0xAA82, "0", "3"), (0xD0B9, "5", "0") if hard else (0xD0B9, "5", "2"), 
+                               (0xA322, "0", "1"), (0xAD5E, "3", "0"), (0xB3A5, "4", "0"),      # played: these can be done
+                               (0x9AD9, "7", "2"), (0x9AD9, "i13", "2"), (0x9AD9, "8", "2")):   # the lesson in wall jumps
+                self.assertTrue(way(room, a, b, hard), (hex(room), a, b, hard))
+        # who stands below a ledge isn't on it, though its door is the nearest
+        for room, low, high, door in ((0x9E52, (1, .6), (.9, .07), "1"), (0xADAD, (1.2, 1.3), (1, .07), "0"),
+                                      (0xD0B9, (5, 1.3), (5.4, .07), "5")):
+            self.assertFalse(way(room, None, door, square=low), hex(room))
+            self.assertTrue(way(room, None, door, square=high), hex(room))
+
+    def test_to_the_power_bomb_in_blue_brinstar_without_a_way_up(self):
+        """not over Green Hill Zone's ledge nor up Red Tower, but down Crateria's elevator, and in from the right"""
+        have = {"morph": 1, "missile": 65, "super": 44, "pb": 5, "etank": 6, "screw": 1}
+        for hard in (False, True):
+            seed = logic.Seed()
+            seed.hard = hard
+            def player(**more):
+                return route.Route(logic.now(seed, {"have": dict(have, **more), "done": set()}), b"\xff" * 0xA8)
+            for more, ledge in (({}, False), ({"hijump": 1}, True)):
+                r = player(**more)
+                for at in ((0x9E52, "0"), (0x9D19, "0")):
+                    way = r.find({at: 0}, route.home(27))
+                    self.assertTrue(all(r.ok(x) for _, rules in way for x in rules), (at, more))
+                    self.assertEqual((0x9E52, "1") in [p for p, _ in way], ledge, (at, more))
+                    if not ledge:
+                        self.assertIn((0x97B5, "1"), [p for p, _ in way])
+            # in the middle of Red Tower nothing leads up or out: it says what is missing, and no more than that
+            r, at = player(), (0xA253, "1")
+            if not hard:
+                self.assertNotIn(route.home(27), r.reach([at]))
+            self.assertNotIn((0xA253, "0"), {to for to, _, rules in r.out(at) if all(map(r.ok, rules))})
+            self.assertTrue(r.missing([x for _, rules in r.find({at: 0}, (0xA253, "0")) for x in rules]) or hard)
+            self.assertIn(route.home(27), player(ice=1).reach([at]))
+
+    def test_only_the_speed_booster_opens_the_floor_of_dachora_room(self):
+        """to the station below: the line stops on that floor, coming from either side, and says what is missing"""
+        have, q = {"morph": 1, "bombs": 1, "missile": 50, "super": 20, "pb": 20, "etank": 6, "screw": 1, "space": 1}, route.ROOMS[0x9CB3]
+        for hard in (False, True):
+            seed = logic.Seed()
+            seed.hard = hard
+            for door in "01":
+                for more in ({}, {"speed": 1}):
+                    r = route.Route(logic.now(seed, {"have": dict(have, **more), "done": set()}), b"\xff" * 0xA8)
+                    at = route.spot(0x9CB3, door)
+                    legs, lack = route.legs(r, r.find({(0x9CB3, door): 0}, (0xA07B, "0")), 0x9CB3, at)
+                    self.assertEqual(lack, None if more else "Speed Booster", (door, hard))
+                    if not more:
+                        self.assertEqual(legs[0].cells[legs[0].stop], (q["x"] + 4, q["y"]))
+                        self.assertLess(legs[0].at[1], q["y"] + .5)
 
     def test_a_tap_on_a_room_tells_its_name(self):
         """beside every mark: it is outlined as long as its name shows"""
