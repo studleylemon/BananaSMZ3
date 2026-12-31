@@ -69,6 +69,17 @@ def pictures(f):
     return CELL * len(FRAMES), CELL * len(TILTS), bytes(out)
 
 
+def gray(w, h, px):
+    """pictures()'s answer -> the one on the map, for where it doesn't come: (w, h, RGBA)"""
+    out = bytearray()
+    for y in range(2 * CELL, 3 * CELL):
+        for i in range(y * w * 4, (y * w + CELL) * 4, 4):
+            r, g, b, a = px[i:i + 4]
+            v = (r * 3 + g * 6 + b) // 14
+            out += bytes((v, v, v, a * 4 // 5))
+    return CELL, CELL, bytes(out)
+
+
 class Swoop:
     """as voyage.Voyage: the page stays as it is until the bird is in front of it"""
     kind = "bird"

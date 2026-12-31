@@ -8,6 +8,9 @@ import time
 from . import game, logic
 
 BUSY = "The game is busy. Try again in a moment"
+NONE = "You don't have it now"
+LATER = "Ready in Zelda"
+Z3_KEPT, SM_KEPT = 0x3B40, 0x3900   # in the save RAM: Link's things while they play Super Metroid, and Samus's the other way round
 WAITS, STEP = 2.5, .05              # seconds a tap waits for the right moment, and how often it looks
 ITEM, INVENTORY, SWAPS = 0x7E0202, 0x7EF340, 0x7EF38C       # which one is chosen; what they have; and of what shares a place
 BOX = 0x7EC74A, 0x7EC78A            # the item on the top screen: its upper and its lower half
@@ -48,9 +51,9 @@ WARPS = (144.5, 23.5), (240.5, 14.5), (197.5, 58.5), (23.5, 86.5), (249.5, 183.5
     (203.5, 222.5), (128, 134)
 
 
-def _moment(emu, ready, words):
+def _moment(emu, ready, words, waits=None):
     """waits until ready() -> its answer; raises ValueError(words) if that takes too long"""
-    until = time.monotonic() + WAITS
+    until = time.monotonic() + (WAITS if waits is None else waits)
     while True:
         if not emu.running or emu.paused:
             raise ValueError("Not while the game is paused")
@@ -71,26 +74,17 @@ def equips(key):
     return key in SLOTS or key in GEAR
 
 
-def equip(emu, key):
-    """-> what became of it, in a word or two; raises ValueError with what is in the way"""
-    return _take(emu, key) if key in SLOTS else _wear(emu, key)
+def equip(emu, key, held=None, waits=None):
+    """-> what became of it, in a word or two; raises ValueError with what is in the way. While they play the other game its
+    copy in the save RAM is changed, where the randomizer puts what they find for it; what Link holds isn't there: LATER, and
+    _look() in sync.py gives it to him as he is back. held: which one he is to get then; waits: how long for the moment"""
+    return _take(emu, key, held, WAITS if waits is None else waits) if key in SLOTS else _wear(emu, key)
 
 
-def _take(emu, key):
-    place, button = SLOTS[key]
-    if not _in_zelda(emu):
-        raise ValueError("Only while you play Zelda")
-
-    def ready():
-        got = emu.read_all([(SCREEN, 2), (0x7E003A, 1), (0x7E005D, 1), (0x7E0301, 1), (0x7E02E4, 1), (ITEM, 1),
-                            (INVENTORY, 0x20), (SWAPS, 3), (ARROWS, 1)])
-        b, y, does, holds, still, at, own, swaps, arrows = got.values()
-        # (Link stands or walks, and nothing is in his hand just now)
-        return (at[0], own, swaps, arrows[0]) if b[0] in (7, 9, 0x0B) and not b[1] and not y[0] & 0x40 and not does[0] | holds[0] | still[0] \
-            else None
-    at, own, swaps, arrows = _moment(emu, ready, "Link has his hands full. Try again")
-    puts, on = [], at == place
-    i = {1: 0, 2: 1, 3: 2, 13: 12, 16: BOTTLE, 17: 0x10, 18: 0x11, 19: 0x12, 20: 0x13}.get(place, place - 1)
+def _which(key, own, swaps, arrows, on):
+    """-> (which of those that share its place, what to write: [(where in the inventory, value)]). on: it is the one he has"""
+    place, _ = SLOTS[key]
+    puts, i = [], {1: 0, 2: 1, 3: 2, 13: 12, 16: BOTTLE, 17: 0x10, 18: 0x11, 19: 0x12, 20: 0x13}.get(place, place - 1)
     v = own[i]
     if key == "boomerang" and swaps[0] & 0xC0 == 0xC0 and on:       # (both: a tap takes the other)
         v = 3 - v
@@ -99,7 +93,7 @@ def _take(emu, key):
     elif key in ("mushroom", "powder"):
         want = 1 if key == "mushroom" else 2
         if v != want and not swaps[0] & (0x20 if want == 1 else 0x10):
-            raise ValueError("You don't have it now")
+            raise ValueError(NONE)
         v = want
     elif key in ("shovel", "flute"):
         flute = v if v > 1 else 3 if swaps[0] & 1 else 2 if swaps[0] & 2 else 0
@@ -107,13 +101,38 @@ def _take(emu, key):
     elif key == "bottle":
         full = [n for n in range(4) if own[BOTTLES + n] >= 2]
         if not full:
-            raise ValueError("You don't have it now")
+            raise ValueError(NONE)
         n = next((n for n in full if n > v - 1), full[0]) if on or v - 1 not in full else v - 1
-        puts, v = [(INVENTORY + BOTTLE, bytes((n + 1,)))], own[BOTTLES + n]
+        puts, v = [(BOTTLE, n + 1)], own[BOTTLES + n]
     if not v or (place, v) not in PICTURES:
-        raise ValueError("You don't have it now")
+        raise ValueError(NONE)
     if key != "bottle" and v != own[i]:
-        puts.append((INVENTORY + i, bytes((v,))))
+        puts.append((i, v))
+    return v, puts
+
+
+def _take(emu, key, held, waits):
+    place, button = SLOTS[key]
+    if not _in_zelda(emu):
+        def there():
+            return emu.read(0x7E0998, 2) in (b"\x08\0", b"\x0f\0")        # (not on the way to the other game)
+        _moment(emu, there, BUSY, waits)
+        kept = emu.read_sram(Z3_KEPT, 0x50)
+        _, puts = _which(key, kept[:0x20], kept[SWAPS - INVENTORY:][:3], kept[ARROWS - INVENTORY], bool(held) and SLOTS[held][0] == place)
+        if puts:
+            emu.write_all([(next(emu.sram_parts(Z3_KEPT + i, 1))[0], bytes((v,))) for i, v in puts])
+        return LATER
+
+    def ready():
+        got = emu.read_all([(SCREEN, 2), (0x7E003A, 1), (0x7E005D, 1), (0x7E0301, 1), (0x7E02E4, 1), (ITEM, 1),
+                            (INVENTORY, 0x20), (SWAPS, 3), (ARROWS, 1)])
+        b, y, does, holds, still, at, own, swaps, arrows = got.values()
+        # (Link stands or walks, and nothing is in his hand just now)
+        return (at[0], own, swaps, arrows[0]) if b[0] in (7, 9, 0x0B) and not b[1] and not y[0] & 0x40 and \
+            not does[0] | holds[0] | still[0] else None
+    at, own, swaps, arrows = _moment(emu, ready, "Link has his hands full. Try again", waits)
+    v, puts = _which(key, own, swaps, arrows, at == place and not held)
+    puts = [(INVENTORY + i, bytes((v_,))) for i, v_ in puts]
     four = PICTURES[place, v] if key != "bow" or arrows else NONE_LEFT
     puts += [(ITEM, bytes((place,))), (0x7E0303, bytes((button,))), (BOX[0], struct.pack("<2H", *four[:2])),
              (BOX[1], struct.pack("<2H", *four[2:])), (0x7E0016, b"\1")]
@@ -125,10 +144,11 @@ def _take(emu, key):
 
 def _wear(emu, key):
     kind, bit = GEAR[key]
-    if _in_zelda(emu):
-        raise ValueError("Only while you play Metroid")
+    away = _in_zelda(emu)
 
     def ready():
+        if away:                        # (Link is about, not on his way over)
+            return emu.read(SCREEN, 1)[0] in (7, 9, 0x0B, 0x0E) and (emu.read_sram(SM_KEPT, 8), b"")
         got = emu.read_all([(0x7E0998, 2), (0x7E0795, 4), (0x7E0A1F, 1), (0x7E0A78, 2), (0x7E0CD0, 2), (0x7E0E18, 2),
                             (WORN, 8), (QUEUE, 0xE0), (0x7E0330, 2)])
         state, door, does, frozen, charge, lift, worn, queue, n = got.values()
@@ -138,12 +158,19 @@ def _wear(emu, key):
     worn, queue = _moment(emu, ready, "Stand still for that")
     items, own, beams, have = struct.unpack("<4H", worn)
     if not (have if kind else own) & bit:
-        raise ValueError("You don't have it now")
+        raise ValueError(NONE)
     puts = []
     if kind:
         beams ^= bit
         if beams & bit and bit in (4, 8):           # (Spazer or Plasma, never both)
             beams &= ~(12 ^ bit)
+    if away:                            # (she gets her colours as she comes back)
+        word, new = beams if kind else items ^ bit, SM_KEPT + 4 * kind
+        emu.write_all([(next(emu.sram_parts(new, 2))[0], struct.pack("<H", word))])
+        if emu.read_sram(new, 2) != struct.pack("<H", word):
+            raise ValueError("That didn't work. Try again")
+        return "Turned on" if word & bit else "Turned off"
+    if kind:
         with open(emu.rom, "rb") as f:
             at = lambda a, n: (f.seek(logic._at(a)), f.read(n))[1]
             n = (beams & 0xFFF) * 2
@@ -181,6 +208,15 @@ def vortex():
 # ---- the bird ----------------------------------------------------------------
 
 AWAY = "The bird only comes outdoors in the Light World"
+MISSED = "The bird missed you. Try again"
+NOT_NOW = "The bird can't come right now"
+FROZEN = 0x7E02E4, 1                # whether Link is held still
+
+
+def comes(b, frozen):
+    """whether the bird would come if it was called now. b: what lies at SCREEN; frozen: at FROZEN. As the picture moves on
+    to the next part of the world it would, a moment later"""
+    return b[0] == 9 and b[1] <= 8 and not b[0x0B] and not b[0x7A] & 0xC0 and not frozen
 
 
 def flies(have):
@@ -229,4 +265,4 @@ def fly(emu, n):
             break
         elif m not in (9, 0x0E):
             break
-    raise ValueError("The bird missed you. Try again")
+    raise ValueError(MISSED)

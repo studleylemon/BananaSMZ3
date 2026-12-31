@@ -266,12 +266,17 @@ class App:
             self.work(lambda: route.short(state, bytes.fromhex(flags)), done, lambda t: None)
         return self.lows[1]
 
+    def bird_comes(self, r):
+        return bool(r.calls and self.emu.running and not self.emu.paused and not self.flying)
+
     def fly(self, n):
         """a landing place of the flute's bird was tapped"""
         r = self.room
         p = r and r.where
         if not p or p["g"] != "z" or p.get("w") != 0 or not self.emu.running:
             return self.note(hands.AWAY, 4)
+        if not self.bird_comes(r):
+            return self.note("The bird is on its way" if self.flying else hands.NOT_NOW, 4)
         x, y = hands.LANDS[n]
         place = names.here({"g": "z", "w": 0, "x": x, "y": y})[0]
 
@@ -285,8 +290,7 @@ class App:
                     print("fly:", repr(e), flush=True)
                     wrong = "The game didn't answer. Try again"
                 self.flying = False
-                if wrong:
-                    self.post(lambda: self.note(wrong, 4))
+                self.post(lambda: self.note(wrong, 4) if wrong else setattr(self, "dirty", True))
             if self.game_up and self.room is r and not r.race and not self.flying:
                 self.flying = True
                 self.note("The bird is on its way", 4)
@@ -1606,7 +1610,8 @@ class App:
                 pic = bird.pictures(f)
         except (OSError, ValueError, IndexError, struct.error):
             return                              # (another randomizer's: then none comes)
-        self.post(lambda: self.backend.image("bird", *pic))
+        gray = bird.gray(*pic)
+        self.post(lambda: (self.backend.image("bird", *pic), self.backend.image("bird.gray", *gray, bottom=True)))
 
     def make_glass(self):
         """the Glass Tunnel's pane, once"""
@@ -3260,7 +3265,7 @@ class RoomScreen(Screen):
         have = (room.items or {}).get("have", {})
         metroid = key in hands.GEAR
         if not hands.equips(key) or not have.get(key) or not a.game_up or a.room is not room or room.race or \
-                room.side != ("s" if metroid else "z") or self.using:
+                not room.side or self.using:
             return
         name = {"bow": "Bow", "boomerang": "Boomerang", "bottle": "Bottle"}.get(key) or text.split(": ")[0]
         self.using = True
@@ -3268,7 +3273,10 @@ class RoomScreen(Screen):
         def run():
             word = wrong = None
             try:
-                word = hands.equip(a.emu, key)
+                loads = a.emu.loads
+                word = hands.equip(a.emu, key, room.hand and room.hand[0] if room.side == "s" else None)
+                if not metroid:
+                    room.hand = (key, loads) if word == hands.LATER else None
             except ValueError as e:
                 wrong = str(e)
             except Exception as e:              # (no answer: it closes, or RetroArch's own menu is open)

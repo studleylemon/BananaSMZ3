@@ -4,7 +4,7 @@ import json
 import os
 import struct
 
-from . import bosses, ending, glass
+from . import bosses, hands, ending, glass
 from .mapmaker import PLACES, mask
 
 SPECIAL = {0x80: (0, 10, 12)}       # the grove of the Master Sword; the others lie by the waterfall
@@ -32,7 +32,7 @@ SPECIALS = 0x09, 0x0B               # the game's states out of doors; the second
 BLOCKS = {("in", "shuts"): 4 / 60, ("in", "opens"): 2 / 60, ("out", "shuts"): 3.8 / 60, ("out", "opens"): 4 / 60}
 ASKS = (0x7E0010, 0x92), (0x7E010C, 3), (0x7E0998, 2), (0x7E079B, 9), (0x7E0AF6, 6)        # all that read() reads
 MORE = (0x7EF3CA, 1), (0x7E0E18, 1), (0x7E078D, 2), bosses.ENEMY, bosses.BEATEN, bosses.SPRITES, \
-    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE, SHAKES, bosses.ACROSS                   # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
+    (0x7E0200, 1), (0x7EC005, 1), (0x7E045A, 1), (0x7EF34A, 1), glass.BROKEN, CIRCLE, SHAKES, bosses.ACROSS, hands.FROZEN                   # and tell(): the Dark World's flag, what an elevator does, the door they go through, the
 # bosses, how far the map is on which the flute's bird is told where to; whether the room is a dark one, how many torches burn
 # there, the lamp; whether the Glass Tunnel is broken; how wide the circle around Link is; how far the ground shakes
 
@@ -45,7 +45,8 @@ def ask(emu, flag, tell=None):
     tell: hears it too, before anybody is in sight there, and which of Zelda's worlds is about: tell("z", 1, whether
     they are in the Dark World, or None); tell("s", None, the room they leave by its elevator, or the door they
     are in, as zebes.RIDES has them, or None); before that tell("b", None, whether a boss keeps them waiting);
-    tell("f", None, whether the flute's bird is on its way to where they chose); tell("g", None, glass.look()); and
+    tell("f", None, whether the flute's bird is on its way to where they chose); tell("y", None, whether it would come if
+    it was called now); tell("g", None, glass.look()); and
     tell("i", None, how they leave a place: (the seconds since the circle around Link began to close, None), or (0, the
     room they are on the way to from another one), or None); tell("e", None, bosses.foe()); tell("l", None, bosses.snakes()); tell("q", None, how far the
     ground shakes: (to the side, down)); tell("u", None, under())"""
@@ -68,6 +69,7 @@ def ask(emu, flag, tell=None):
         tell("q", None, (0, 0) if game[0] or b[0] not in (0x07, 0x09, 0x0B) else struct.unpack("<2h", got[SHAKES]))
         tell("u", None, None if game[0] else under(b, got[bosses.SPRITES], got[ASKS[1]][0]))
         tell("f", None, not game[0] and b[0] == 0x0E and b[1] == 0x0A and 6 <= got[MORE[6]][0] <= 9)
+        tell("y", None, not game[0] and hands.comes(b, got[hands.FROZEN][0]))
         tell("i", None, None if game[0] else (max(0, WIDE - got[CIRCLE][0]) / STEP / 60, None) if b[0] == 0x0F else
              (0, (b[0x90] | b[0x91] << 8) & 0x1FF) if on_way(b) else None)
         if game[0]:

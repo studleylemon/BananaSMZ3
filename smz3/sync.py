@@ -12,7 +12,7 @@ import struct
 import threading
 import time
 
-from . import camp, ending, game, logic, net, where, zebes
+from . import camp, ending, game, hands, logic, net, where, zebes
 
 POLL = 3.0          # seconds between looks at the session
 TICK = 0.25         # and at the game's memory
@@ -87,6 +87,7 @@ class Room:
         # elevator or tunnel, a key of zebes.RIDES, or voyage.STARTS'; "bird": by the flute; "": to none after all
         self._race = None, False            # (the worlds it was looked up in, race's answer)
         self.flies, self.flown = False, None    # the flute's bird takes them; from where
+        self.calls = False                  # it would come if it was called now
         self.glass = "", 0, 0               # of the Glass Tunnel's glass, what glass.look() says; since when
         self.shuts = None                   # leaving a place: since when, and the next room, or None: in a circle
         self.dark = False                   # Link is in the Dark World, or was when he was last seen
@@ -113,6 +114,7 @@ class Room:
         self.watched = False                # the map shows
         self.alarm = None                   # when last a boss kept them waiting
         self.foe = None                     # the great one they are up against: [name, what it does, since when, last seen]
+        self.hand = None                    # what Link is to hold once they are back in Zelda: (item, emu.loads as it was told)
         self.snakes = None                  # bosses.snakes()'s answer, and when
         self.fallen = None                  # the last one that went down: (name, when)
         self.shakes, self.still = 0.0, (0, 0)       # when last the ground moved; how far it is off
@@ -426,7 +428,8 @@ class Room:
         self.items = self.reach = self.player = self.counted = self.quarter = self.mail = self.where = self.outdoors = self._side = None
         self.resting = self.crossing = self.about = self.place = self.ride = self.leapt = None
         self.leap, self.menu_at, self.idles, self.entered = False, None, False, 0
-        self.flies = False
+        self.flies = self.calls = False
+        self.hand = None
         self.game_error = ""
         self.trouble_at = 0.0
         self.linked = self.ran_out = False
@@ -522,6 +525,22 @@ class Room:
             if self.strolled and time.monotonic() - self.saved_at > 60:
                 self.strolled, self.saved_at = False, time.monotonic()
                 self.store.save()
+
+            self._hand(emu, items)
+
+    def _hand(self, emu, items):
+        """gives Link what was tapped while they played Super Metroid"""
+        hand = self.hand
+        if not hand or hand[1] == emu.loads and items["game"] != "z3":
+            return
+        word = None
+        try:
+            if hand[1] == emu.loads:            # (else it was before another state)
+                hands.equip(emu, hand[0], hand[0], 0)
+        except ValueError as e:
+            word = str(e)
+        if self.hand is hand and word in (None, hands.NONE):       # (else at the next look)
+            self.hand = None
 
     def _reckon(self, items, sent):
         """what is within reach with that"""
@@ -683,6 +702,11 @@ class Room:
             return
         if side == "l":
             self.snakes = more and (more, time.monotonic())
+            return
+        if side == "y":
+            if more != self.calls:
+                self.calls = more
+                self.changed()
             return
         if side == "q":
             if more != self.still:

@@ -6149,14 +6149,20 @@ class Eggs(unittest.TestCase):
         ram, wrote = bytearray(0x20000), []
         e = types.SimpleNamespace(quiet_until=0, find_memory=lambda: True, data=ram, running=True, paused=False, rom=rom,
                                   wrote=wrote)
-        e.read = lambda at, n: bytes(ram[at - 0x7E0000:at - 0x7E0000 + n])
+        save = bytearray(0x8000)
+        e.read = lambda at, n: bytes(save[at - 0x1000000:][:n] if at >= 0x1000000 else ram[at - 0x7E0000:at - 0x7E0000 + n])
+        e.sram_parts = lambda off, n: iter([(0x1000000 + off, n)])
+        e.read_sram = lambda off, n: bytes(save[off:off + n])
         e.read_all = lambda parts: {p: e.read(*p) for p in parts}
         e.memory = lambda: game.Memory(e.read, lambda at, n: (b"\0\0" if zelda else b"\xff\xff")[:n])
 
         def write_all(parts):
             wrote.append(parts)
             for at, d in parts:
-                ram[at - 0x7E0000:at - 0x7E0000 + len(d)] = d
+                if at >= 0x1000000:
+                    save[at - 0x1000000:at - 0x1000000 + len(d)] = d
+                else:
+                    ram[at - 0x7E0000:at - 0x7E0000 + len(d)] = d
         e.write_all = write_all
         waits, hands.WAITS = hands.WAITS, .1
         self.addCleanup(setattr, hands, "WAITS", waits)
@@ -6204,7 +6210,7 @@ class Eggs(unittest.TestCase):
         e = self.link()
         e.data[0xF34A] = 0
         self.assertRaises(ValueError, hands.equip, e, "lamp")       # not theirs
-        self.assertRaises(ValueError, hands.equip, e, "varia")      # the other game's
+        self.assertRaises(ValueError, hands.equip, e, "varia")      # not theirs either
         for at, v in ((0x1B, 1), (0x8A, 0x40), (0x8A, 0x80), (0x10, 7), (0x10, 0x0B)):      # where no bird comes
             e = self.link()
             e.data[at] = v
@@ -6233,6 +6239,56 @@ class Eggs(unittest.TestCase):
         e.read_all = goes
         hands.fly(e, 6)
         self.assertEqual((e.data[0x1AF0], len(e.wrote)), (6, 2))
+
+    def kept(self, e, off, data=None):
+        at = next(e.sram_parts(off, 1))[0]
+        if data is None:
+            return e.read(at, 8)
+        e.write_all([(at, data)])
+        e.wrote.clear()
+
+    def test_the_other_games_things(self):
+        e = self.link()                                         # Samus's, from Zelda
+        self.kept(e, hands.SM_KEPT, struct.pack("<4H", 0xF32F, 0xF32F, 0x100B, 0x100F))
+        look = lambda: struct.unpack("<4H", self.kept(e, hands.SM_KEPT))
+        for key, (kind, bit) in hands.GEAR.items():
+            if key not in ("spazer", "plasma"):
+                was = look()
+                self.assertEqual(hands.equip(e, key), "Turned off")
+                self.assertEqual(look()[kind * 2], was[kind * 2] & ~bit)
+                self.assertEqual(hands.equip(e, key), "Turned on")
+                self.assertEqual(look(), was)
+        hands.equip(e, "spazer")
+        self.assertEqual(look(), (0xF32F, 0xF32F, 0x1007, 0x100F))
+        e = self.samus()                                        # and Link's, from Super Metroid
+        z = bytearray(0x50)
+        z[1], z[0x0A], z[0x4C] = 1, 1, 0xC0
+        self.kept(e, hands.Z3_KEPT, bytes(z))
+        self.assertEqual((hands.equip(e, "lamp"), e.wrote), (hands.LATER, []))
+        self.assertEqual(hands.equip(e, "boomerang", "lamp"), hands.LATER)
+        self.assertEqual(self.kept(e, hands.Z3_KEPT)[1], 1)     # the first tap chooses it, the next takes the other
+        hands.equip(e, "boomerang", "boomerang")
+        self.assertEqual(self.kept(e, hands.Z3_KEPT)[1], 2)
+        self.assertRaises(ValueError, hands.equip, e, "hammer")
+        struct.pack_into("<H", e.data, 0x998, 0x0B)             # in a door
+        self.assertRaises(ValueError, hands.equip, e, "lamp")
+
+    def test_link_gets_it_once_he_is_back(self):
+        a, s, r = screen()
+        e = self.link()
+        e.loads = 0
+        r.hand = "boomerang", 0
+        r._hand(e, {"game": "sm"})
+        self.assertEqual((r.hand, e.wrote), (("boomerang", 0), []))
+        e.data[0x5D], e.data[0x202] = 2, 2                      # he falls just now
+        r._hand(e, {"game": "z3"})
+        self.assertEqual((r.hand, e.wrote), (("boomerang", 0), []))
+        e.data[0x5D] = 0
+        r._hand(e, {"game": "z3"})
+        self.assertEqual((r.hand, e.data[0x202], e.data[0xF341]), (None, 2, 1))    # that one, not the other
+        r.hand = "lamp", 3                                      # another state was loaded since
+        r._hand(e, {"game": "z3"})
+        self.assertEqual((r.hand, e.data[0x202]), (None, 2))
 
     def samus(self):
         rom = tempfile.NamedTemporaryFile(delete=False)
@@ -6281,7 +6337,7 @@ class Eggs(unittest.TestCase):
         a.dirty = True
         a.tick(0)
         asked = []
-        equip, hands.equip = hands.equip, lambda e, k: (asked.append(k), "Turned off" if side == "s" else "In your hand")[1]
+        equip, hands.equip = hands.equip, lambda e, k, held=None: (asked.append(k), "Turned off" if k in hands.GEAR else "In your hand" if side == "z" else hands.LATER)[1]
         self.addCleanup(setattr, hands, "equip", equip)
         s.use(key, "Lamp" if key == "lamp" else "Ice Beam")
         until(a, lambda: not s.using)
@@ -6292,10 +6348,13 @@ class Eggs(unittest.TestCase):
         self.assertEqual((asked, s.told), (["lamp"], "Lamp: In your hand"))
         asked, s, r = self.tapped("ice", "s", 1)
         self.assertEqual((asked, s.told, r.items["have"]["off"]), (["ice"], "Ice Beam: Turned off", ["ice", "wave"]))
-        for key, side, view in (("ice", "z", 1), ("lamp", "s", 0), ("hammer", "z", 0)):
-            asked, s, r = self.tapped(key, side, view)
-            self.assertEqual(asked, [])                         # the other game is on, or it isn't theirs
-            self.assertNotIn(":", s.told)
+        asked, s, r = self.tapped("ice", "z", 1)                # as well while the other game is on
+        self.assertEqual((asked, s.told, r.hand), (["ice"], "Ice Beam: Turned off", None))
+        asked, s, r = self.tapped("lamp", "s", 0)
+        self.assertEqual((asked, s.told, r.hand), (["lamp"], "Lamp: " + hands.LATER, ("lamp", s.app.emu.loads)))
+        asked, s, r = self.tapped("hammer", "z", 0)             # not theirs
+        self.assertEqual(asked, [])
+        self.assertNotIn(":", s.told)
         type(r).race, was = property(lambda self: True), type(r).__dict__["race"]
         try:
             self.assertEqual(self.tapped("lamp", "z", 0)[0], [])
@@ -6332,7 +6391,7 @@ class Eggs(unittest.TestCase):
         self.addCleanup(setattr, hands, "fly", fly)
         a.fly(3)
         self.assertEqual((a.note_text, a.screen), (hands.AWAY, s))
-        r.where = {"g": "z", "w": 0, "x": 50, "y": 120}
+        r.where, r.calls = {"g": "z", "w": 0, "x": 50, "y": 120}, True
         a.fly(3)
         self.assertIsInstance(a.screen, app.Ask)
         self.assertEqual(flew, [])                              # not before they say so
@@ -6341,6 +6400,38 @@ class Eggs(unittest.TestCase):
         tap(a, "yes")
         until(a, lambda: flew)
         self.assertEqual(flew, [3])
+
+    def test_the_bird_is_gray_where_it_does_not_come(self):
+        b = bytearray(0xE0)
+        b[0] = 9
+        self.assertTrue(hands.comes(b, 0))
+        self.assertFalse(hands.comes(b, 1))
+        for at, v in ((0, 7), (0, 0x0E), (0, 0x0F), (0, 0x0B), (1, 0x23), (0x0B, 1), (0x7A, 0x40), (0x7A, 0x80)):
+            self.assertFalse(hands.comes(bytes(b[:at]) + bytes((v,)) + bytes(b[at + 1:]), 0), (at, v))
+        a, s, r = screen()
+        a.backend.has_image = lambda k: True
+        s.map.game("z")
+        r.items = {"game": "z3", "done": set(), "have": {"flute": 1, "bird": 1}}
+        r.where = {"g": "z", "w": 0, "x": 50, "y": 120}
+        drawn, image = [], ui.Canvas.image
+        ui.Canvas.image = lambda c, name, *k, **o: (drawn.append(name), image(c, name, *k, **o))[1]
+        self.addCleanup(setattr, ui.Canvas, "image", image)
+
+        def look():
+            drawn.clear()
+            a.dirty = True
+            a.tick(0)
+            return drawn.count("bird"), drawn.count("bird.gray")
+        a.emu.paused = False
+        r._cross(a.emu, "y", None, True)
+        self.assertEqual(look(), (8, 0))
+        a.emu.paused = True
+        self.assertEqual(look(), (0, 8))
+        a.emu.paused = False
+        r._cross(a.emu, "y", None, False)                       # the menu is open
+        self.assertEqual(look(), (0, 8))
+        a.fly(3)
+        self.assertEqual((a.note_text, a.screen), (hands.NOT_NOW, s))
 
     def test_who_waits_in_the_dungeons(self):
         a, s, r = screen(map_show=1)

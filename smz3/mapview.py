@@ -1572,11 +1572,13 @@ class MapView:
         if not hands.flies(have) or self.room.race or not app.game_up or not app.backend.has_image("bird"):
             return
         size = 40 if self.zoom else 30
+        comes = app.bird_comes(self.room)       # (gray where it doesn't: in the menu, indoors, in the other game...)
+        name, src = ("bird", (0, 2 * bird.CELL, bird.CELL, bird.CELL)) if comes else ("bird.gray", (0, 0, bird.CELL, bird.CELL))
         for n, (x, y) in enumerate(hands.LANDS):
             x, y = map(round, at(x, y))
             if self._seen(c, x, y, size // 2):
                 start = len(c.ops)
-                c.image("bird", (0, 2 * bird.CELL, bird.CELL, bird.CELL), x - size // 2, y - size // 2, size, size, True)
+                c.image(name, src, x - size // 2, y - size // 2, size, size, True)
                 c.pin(x, y, start)
                 c.hit("land:%d" % n, x - 14, y - 14, 28, 28, lambda n=n: app.fly(n), near=True)
 
