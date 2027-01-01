@@ -28,11 +28,11 @@
     "bananaos": "0.8.1"
    },
    "release": {
-    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.3.3/SMZ3-DS-3.3.3.zip",
-    "version": "3.3.3",
-    "sha256": "b6be32849f04473c8f130e12ad4e5c94502bea4e74d7bc8307a2927dc740ea14",
-    "size": 4779904,
-    "notes": "- **Fixed**: Draygon's room now keeps its red warning until you have a way to climb back out: Space Jump, Bombs, or Hi-Jump and Speed Booster\n- **New**: a red warning for the drop in the Precious Room, when you couldn't get back up\n- **Fixed**: routes no longer lead up out of these two rooms when you can't make the climb"
+    "url": "https://github.com/studleylemon/SMZ3-DS/releases/download/v3.4.0/SMZ3-DS-3.4.0.zip",
+    "version": "3.4.0",
+    "sha256": "07485297c6a8e67d14e61ba56b8824b978fa0e0de7c767ea2594c09409e5bf6e",
+    "size": 4789947,
+    "notes": "- **New**: routes to Super Metroid's bosses: tap Kraid, Phantoon, Draygon or Ridley on the map, then Route\n- **New**: the Bomb Torizo and the Golden Torizo walk over the map while you fight them, like the other bosses\n- **New**: when a Metroid grabs Samus, it grabs the touch screen too, until you shake it off"
    },
    "package": {
     "root": "smz3ds",

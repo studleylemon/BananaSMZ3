@@ -15,12 +15,13 @@ from .title import ease
 FILE = "foes-2."                    # the pictures' files; another number whenever they are made anew
 SHEETS = 0x00CFC0, 0x00D09F, 0x00D17E       # where Zelda's packed tiles are: bank, high and low byte
 NAMES = {"kraid": "Kraid", "phantoon": "Phantoon", "draygon": "Draygon", "ridley": "Ridley", "mb": "Mother Brain",
+         "torizo": "the Bomb Torizo", "gold": "the Golden Torizo",
          "armos": "the Armos Knights", "lanmo": "the Lanmolas", "moldorm": "Moldorm", "aga1": "Agahnim",
          "helma": "Helmasaur King", "arrghus": "Arrghus", "mothula": "Mothula", "blind": "Blind", "khold": "Kholdstare",
          "vitty": "Vitreous", "trinexx": "Trinexx", "ganon": "Ganon"}
-METROID = "kraid", "phantoon", "draygon", "ridley", "mb"
+METROID = "kraid", "phantoon", "draygon", "ridley", "mb", "torizo", "gold"
 CAMP = "camp", "hobo", "fire"       # (the sleeper under the bridge: camp.py)
-FILES = tuple(NAMES) + ("camp", "rays", "heads", "swords")
+FILES = tuple(NAMES) + ("camp", "rays", "heads", "swords", "metroid")
 # for the maps of the dungeons, out of the first picture of each: the square with its head (left, top, how large)
 HEADS = {"armos": (29, 28, 32), "lanmo": (128, 0, 16), "moldorm": (30, 33, 32), "aga1": (0, 0, 32), "helma": (31, 78, 48),
          "arrghus": (0, 0, 54), "mothula": (0, 4, 64), "blind": (12, 1, 32), "khold": (0, 14, 32), "vitty": (26, 0, 32),
@@ -87,7 +88,7 @@ def _planes(d):
 def make(name, z3, sm, most=None, what=None):
     """out of the two games as they are -> (w, h, RGBA): the pictures of one side by side; below them, as in a mirror.
     most: only so many of them; what: another recipe for them"""
-    what, zelda = what or recipes()[name], name not in METROID
+    what, zelda = what or recipes()[name], name not in METROID and name != "metroid"
     place = lambda a: (a >> 16 & 0x7F) << 15 | a & 0x7FFF
     rom = z3 if zelda else sm
     if zelda:
@@ -240,6 +241,9 @@ def pictures(name, z3, sm):
     if name == "swords":
         from . import swords
         return swords.pictures(z3)
+    if name == "metroid":
+        from . import latch
+        return latch.pictures(make(name, z3, sm))
     if name == "lanmo":
         return {"foe.lanmo": make(name, z3, sm), "snake": snake(z3)}
     return {"heads": heads(z3)} if name == "heads" else rays() if name == "rays" else camp(z3) if name == "camp" else {"foe." + name: make(name, z3, sm)}
@@ -248,13 +252,13 @@ def pictures(name, z3, sm):
 # ---- the fight ---------------------------------------------------------------
 
 LOOKS = {"kraid": -1, "draygon": 1, "ridley": 1, "mb": 1}       # the way they look; the others to all sides, or to us
-STAND = "kraid", "mb"               # on the ground: these don't fly
+STAND = "kraid", "mb", "torizo", "gold"               # on the ground: these don't fly
 ALONE = "aga1", "ganon"             # nothing is left behind by these
 BACK = "armos", "lanmo", "helma", "trinexx", "khold", "mb"      # their pictures run to the end and back
 # seconds that the red pulse goes on, as it comes and as it falls, watched in the running games: half of it is the pulse's own
-WAKES = {"kraid": 15.5, "phantoon": 13.3, "draygon": 24.6, "ridley": 5.5, "mb": 13.3, "armos": 4.3, "lanmo": 4.3, "aga1": 1.2,
+WAKES = {"kraid": 15.5, "phantoon": 13.3, "draygon": 24.6, "ridley": 5.5, "mb": 13.3, "torizo": 5.7, "gold": 6.6, "armos": 4.3, "lanmo": 4.3, "aga1": 1.2,
          "blind": 11.2, "khold": 2.4, "mothula": 2.2, "trinexx": 2.2, "ganon": 5.7}
-FALLS = {"kraid": 6, "phantoon": 17.2, "draygon": 10.9, "ridley": 8.5, "armos": .8, "lanmo": 3.9, "helma": 10.1,
+FALLS = {"kraid": 6, "phantoon": 17.2, "draygon": 10.9, "ridley": 8.5, "torizo": 6.4, "gold": 6.4, "armos": .8, "lanmo": 3.9, "helma": 10.1,
          "vitty": 4.7, "khold": 5.7, "trinexx": 9.7}
 SOON, FALL = .5, 4.3                # those without one; the others' fall
 GRAYS, GRAY = 8, (52, 57, 61)       # the shades that take the map's colours away
@@ -392,6 +396,94 @@ class Fight:
         if wide < 4 or tall < 4 or left >= box[0] + box[2] or left + wide <= box[0] or top >= box[1] + box[3] or top + tall <= box[1]:
             return
         c.image("foe." + self.name, (n * w, h if flip else 0, w, h), round(left), round(top), wide, tall)
+
+
+# the Torizos, as they go in the game: how far on each picture of their walk is from the one before; the pictures after those
+STRIDES = 5, 0, 5, 19, 16, 7, 0, 7, 17, 18
+FRONT, CROUCH, RISE, FLY, LAND = range(10, 15)
+PACE = {"torizo": (10, 6), "gold": (8, 4)}      # how long each is there: with both feet on the ground, and the others
+HOP = (5, CROUCH), (5, RISE), (20, FLY), (19, RISE)     # back, out of reach
+FAR, HIGH = 147, 66
+SOLE = 92                           # where their feet are in the picture
+
+
+class Strider(Fight):
+    """one that walks along the lower edge, in from a side and out again; now and then it turns, or leaps back"""
+    def __init__(self, name, now, seed=None):
+        self.steps, self.x, self.face, self.big = [], 0, 1, 1     # (from when, to when, the picture, x, the way it looks, where it leaps to)
+        super().__init__(name, now, seed)
+
+    def _add(self, ticks, n, to=None):
+        t = self.steps[-1][1] if self.steps else self.since
+        self.steps.append((t, t + ticks / 60.0988, n, self.x, self.face, to))
+
+    def _walk(self, to):
+        k, slow = 0, PACE[self.name]
+        while (to - self.x) * self.face > 0:
+            self.x += STRIDES[k] * self.face
+            self._add(slow[k % 5 > 0], k)
+            k = (k + 1) % len(STRIDES)
+
+    def _more(self, now):
+        """once across, with what it does on the way. x: in the game's dots, from the middle"""
+        r = self.rand
+        self.big = r.choice((.8, 1, 1, 1.2))
+        edge = 312 / (self.base * self.big)
+        out = edge + self.size[0] / 2
+        self.face = -self.side
+        self.x = self.side * out
+        for _ in range(r.randint(2, 4)):
+            goal = self.face * r.uniform(.25, .65) * edge
+            if (goal - self.x) * self.face > 30:
+                self._walk(goal)
+            if r.random() < .5 and abs(self.x - FAR * self.face) < edge:
+                start, t = self.x, self.steps[-1][1]
+                for ticks, n in HOP:
+                    self._add(ticks, n, (start, t))
+                self.x = start - FAR * self.face
+                self._add(16, LAND)
+            else:
+                self._add(16, LAND)
+                self._add(PACE[self.name][0], FRONT)
+                self.face = -self.face
+        self._walk(self.face * out)
+        self.side = self.face                           # (and in again where it left)
+        self._add(r.uniform(20, 70), None)
+
+    def _where(self, now):
+        """-> (the picture or None, x, how high it is, the way it looks)"""
+        while self.steps[-1][1] <= now:
+            del self.steps[:-1]
+            self._more(now)
+        while self.steps[0][1] <= now:
+            self.steps.pop(0)
+        _, _, n, x, face, leap = self.steps[0]
+        if leap:
+            k = min(1, (now - leap[1]) * 60.0988 / sum(h[0] for h in HOP))
+            return n, leap[0] - FAR * k * face, 4 * HIGH * k * (1 - k), face
+        return n, x, 0, face
+
+    def draw(self, c, box, now):
+        shake, low = 0, 0
+        if self.over is None or not self.at:
+            self.at = self._where(now)
+        else:
+            u = now - self.over
+            low = ease(min(1, u / (GOES if self.fell else FLEES)))
+            if self.fell:                               # (as the others)
+                shake = 6 * math.sin(u * 60) * (1 - low)
+                if int(u * 20) % 2:
+                    return
+        n, x, high, face = self.at
+        if n is None:
+            return
+        (w, h), k = self.size, self.base * self.big
+        wide, tall = round(w * k), round(h * k)
+        left = box[0] + box[2] / 2 + x * k + shake - wide / 2
+        top = box[1] + box[3] - (SOLE + high) * k + low * tall
+        if left < box[0] + box[2] and left + wide > box[0] and top < box[1] + box[3]:
+            # (the lower half is as in a mirror, the pictures in the same order)
+            c.image("foe." + self.name, (n * w, h if face < 0 else 0, w, h), round(left), round(top), wide, tall)
 
 
 DUG = bosses.DUG / 60.0988          # seconds that a Lanmola is under the ground in the game
@@ -596,7 +688,7 @@ class Feat:
         bob = 5 * math.sin(t * 2.4)
         if self.large:
             w, h = recipes()[self.large]["size"]
-            n = len(recipes()[self.large]["frames"])
+            n = len(STRIDES) if self.large in PACE else len(recipes()[self.large]["frames"])
             s = min(4, 270 / h, 420 / w) * pop
             i = int(t * RATE) % n if self.large not in BACK or n < 3 else min(int(t * RATE) % (2 * n - 2), 2 * n - 2 - int(t * RATE) % (2 * n - 2))
             if s * h >= 4:

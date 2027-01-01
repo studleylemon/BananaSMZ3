@@ -970,6 +970,9 @@ class MapView:
             if ids[0][0] in WARP_ROOMS:
                 n = WARP_ROOMS.index(ids[0][0])
                 return "Warp %d: %s" % (n + 1, WARPS[n][1][0])
+            boss = next((name for name, door in zebes.LAIRS.items() if door == ids[0]), None)
+            if boss:
+                return boss.title()
             name = next((s[4] for s in zebes.STATIONS if station(s) == ids), "")
             return {"Save": "Save station"}.get(name.split(",")[0], name.split(",")[0].split(":")[0])
         return next((q[3] for q in PLACES["s"] if tuple(q[4]) == tuple(ids)), "")
@@ -1797,8 +1800,11 @@ class MapView:
                 dead = bool(flags and flags[area] & 1)
                 if self._seen(c, x, y, r):
                     c.image("icons", icons.source(name, not dead), x - r, y - r, r * 2, r * 2, True)
-                    c.hit("boss:" + name, x - 15, y - 15, 30, 30, lambda name=name, dead=dead: self.tell(
-                        name.title() + (", beaten" if dead else "")), near=True)
+                    ids = (zebes.LAIRS[name],)
+                    c.hit("boss:" + name, x - 15, y - 15, 30, 30, lambda name=name, dead=dead, ids=ids: self.tell(
+                        name.title() + ", beaten") if dead else self.stop_at(name.title(), ids), near=True)
+                    if self.chosen == ids:
+                        self._corners(c, x, y, r + 3, led=ids == self.going)
 
         self._prizes(c, [at(x - 0.5 * (name in ("kraid", "draygon")), y - 0.5 * (name != "phantoon")) + (name.title(), region)
                          for region, name in prizes.ZEBES.items() for boss, area, x, y in zebes.BOSSES

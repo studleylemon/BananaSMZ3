@@ -24,7 +24,7 @@ import tidy  # noqa: F401  (its temporary files go when it ends)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from smz3 import (  # noqa: E402
-    app, battery, bird, border, bosses, camp, credits, device, emu, ending, fanfare, finale, foes, folk, game, glass, hands, hotkeys, hints, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
+    app, battery, bird, border, bosses, camp, credits, device, emu, ending, fanfare, finale, foes, folk, game, glass, hands, hotkeys, hints, icons, keyring, latch, launch, levels, logic, mapmaker, mapview, menus, music, names, net,
     players, pond, prizes, rest, rom, route, store, swords, sync, title, ui, voyage, ways, where, zebes)
 
 PLAYS = int(os.environ.get("SMZ3_PLAYS", 7))        # what the random player's dice begin with
@@ -6798,6 +6798,91 @@ class Eggs(unittest.TestCase):
         there = look("Ice Palace", 0)[0]["khold"][0]
         self.assertGreater(look("Ice Palace", 0, [424], 0)[0]["khold"][0], there)       # the chest doesn't show: in its place
 
+    def test_the_torizos_walk(self):
+        m = bytearray(0x3C)
+        put = lambda at, v: struct.pack_into("<H", m, at, v)
+        for kind, name, sits, wakes, fights, falls in ((0xEEFF, "torizo", 0xB885, 0xB88F, 0xB9C8, 0xB1D8),
+                                                       (0xEF7F, "gold", 0xC9E0, 0xC9EA, 0xC134, 0xB1D8)):
+            put(0, kind), put(bosses.PICTURE, sits)
+            self.assertIsNone(bosses.foe(m, 0))                 # a statue yet
+            for pic, does in (wakes, "wakes"), (fights, ""), (falls, "falls"):
+                put(bosses.PICTURE, pic)
+                self.assertEqual(bosses.foe(m, 0), (name, does))
+            self.assertIsNone(bosses.foe(m, 4))                 # beaten
+            self.assertEqual(len(foes.recipes()[name]["frames"]), 15)
+            seen = set()
+            for seed in range(6):
+                f = foes.Strider(name, 100., seed)
+                last, c = None, self.canvas()
+                for i in range(60 * 40):
+                    c.ops = []
+                    f.draw(c, (8, 92, 624, 264), 100 + i / 60)
+                    now = [(o[6], o[7], o[9]) for o in c.ops]
+                    seen |= {o[2] // f.size[0] for o in c.ops}
+                    if now and last:
+                        self.assertLess(abs(now[0][0] - last[0][0]), 60)        # no jumps across the floor
+                    for x, y, h in now:
+                        self.assertLessEqual(y + h * foes.SOLE / f.size[1], 358)
+                    last = now
+                f.leave(150, True)
+                c.ops = []
+                f.draw(c, (8, 92, 624, 264), 150 + foes.GOES)
+                self.assertEqual(c.ops, [])
+            self.assertEqual(seen, set(range(15)))
+
+    def test_a_metroid_has_samus(self):
+        m = bytearray(latch.ENEMIES[1])
+        put = lambda n, at, v: struct.pack_into("<H", m, n * 0x40 + at, v)
+        self.assertFalse(latch.holds(m))
+        put(5, 0, latch.METROID)
+        for does, has in (0, False), (2, True), (3, False):
+            put(5, 0x3A, does)
+            self.assertEqual(latch.holds(m), has)
+        put(0, 0, latch.GREAT), put(0, 0x30, 0xF21B)
+        self.assertTrue(latch.holds(m))
+        size = foes.recipes()[latch.FILE]["size"]
+        one = latch.Latch(100.)
+        draw = lambda now: (lambda c: (setattr(c, "ops", []), one.draw(c, now, size), c.ops)[1:])(self.canvas())
+        self.assertTrue(draw(100.1)[0])
+        for now in (101., 101.3, 102.2):                        # its edge is the panel's
+            one.follow(True, now)
+            _, ops = draw(now)
+            self.assertTrue(ops[0][6] < -60 and ops[0][6] + ops[0][8] > 700)
+        one.follow(False, 102.3)                                # a bomb: it bites again at once
+        self.assertIsNone(one.left)
+        one.follow(True, 102.4)
+        one.follow(False, 102.8)
+        self.assertEqual(one.left, 102.8)
+        self.assertTrue(draw(103.)[0])
+        self.assertFalse(draw(103.4)[0])
+
+    def test_the_way_to_a_boss(self):
+        a, r, room = screen()
+        room.items = dict(room.items or {}, have={}, done=set())
+        room.where = {"g": "s", "a": 1, "id": 0x9AD9, "x": 9.0, "y": 6.0}
+        a.dirty = True
+        a.tick(0)
+        room.player = logic.now(logic.Seed(), room.items)
+        tap(a, "boss:kraid")
+        ids = (zebes.LAIRS["kraid"],)
+        self.assertEqual((r.map.chosen, r.map.named(ids), a.note_text), (ids, "Kraid", "Kraid"))
+        self.assertEqual(r.map.wanted(), ids)
+        r.map.turn_route()
+        self.assertEqual(r.map.going, ids)
+        room.where = {"g": "s", "a": 1, "id": ids[0][0], "x": 55.0, "y": 20.0}     # there
+        r.map.update()
+        self.assertIsNone(r.map.going)
+        flags = bytearray(where.FLAGS[1])
+        flags[1] = 1
+        room.g["flags"] = flags.hex()
+        room.where = {"g": "s", "a": 1, "id": 0x9AD9, "x": 9.0, "y": 6.0}
+        a.dirty = True
+        a.tick(0)
+        tap(a, "boss:kraid")
+        self.assertEqual((a.note_text, r.map.wanted()), ("Kraid, beaten", None))
+        for room_, point in zebes.LAIRS.values():               # each can be got to with all there is
+            self.assertIn(int(point), range(len(route.ROOMS[room_]["d"])))
+
     def test_which_snake_is_under_the_ground(self):
         b = bytearray(0x140)
         put = lambda i, does, left, state=9, kind=bosses.LANMOLA: [b.__setitem__(at - 0xD80 + i, v) for at, v in (
@@ -7350,14 +7435,14 @@ class Route(unittest.TestCase):
             look()["m:Hi-Jump Boots"]["fn"]()
             self.assertEqual(m.wanted(), (53,))
             look()[k]["fn"]()
-            if k.startswith("station"):                                 # (a way leads there too)
+            if k.startswith(("station", "boss")):                       # (a way leads there too)
                 self.assertEqual(m.wanted(), m.chosen)
                 self.assertNotEqual(m.chosen, (53,))
             else:
                 self.assertNotIn("route", look(), k)
         look()["m:Hi-Jump Boots"]["fn"]()                               # a way that is shown stays, to be turned off
         look()["route"]["fn"]()
-        look()[next(k for k in marks if k.startswith("boss"))]["fn"]()
+        look()[next(k for k in marks if k.startswith("trap"))]["fn"]()
         self.assertEqual((m.wanted(), "route" in look()), ((53,), True))
         look()["route"]["fn"]()
         self.assertNotIn("route", look())

@@ -49,6 +49,8 @@ RIDES = {k: v for a, b, up, down in (
 RIDES.update({0x911A: (0xCF54, "right", "Maridia"), 0xA36C: (0xA408, "left", "Red Brinstar"),
               0xA384: (0xA6A1, "right", "Brinstar"), 0x922E: (0xCF80, "left", "Maridia"),
               0x90C6: (0xD104, "right", "Maridia"), 0xA480: (0xA322, "left", "Red Brinstar")})
+# their rooms, each with the door that is the way in
+LAIRS = {"kraid": (0xA59F, "0"), "phantoon": (0xCD13, "0"), "draygon": (0xDA60, "0"), "ridley": (0xB32E, "1")}
 BOSSES = (("kraid", 1, 56, 20), ("phantoon", 3, 19, 20), ("draygon", 4, 40, 11), ("ridley", 2, 23, 18))
 
 _blast = lambda h: h("morph") and (h("bombs") or h("pb"))

@@ -112,7 +112,7 @@ You can use one pack for both games, or a different one for each. It needs a see
 - Tap a room on Super Metroid's map to see its name
 - Out of Power Bombs, and no Bombs either? Get 5 more on the Items page, under Metroid (not in race seeds)
 - What you can reach now, by samus.link's own rules for your seed
-- A route to any Super Metroid item, station or warp
+- A route to any Super Metroid item, boss, station or warp
 - Warps between the games, elevators, save stations, bosses and their prizes
 - An eye that shows which item lies where, if you want to know
 

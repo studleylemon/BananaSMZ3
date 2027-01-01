@@ -70,7 +70,8 @@ def busy_in_zelda(things):
 
 
 # the great ones, for foes.py, and in Super Metroid also where Mother Brain is still in her tank
-GREAT = {0xE2BF: "kraid", 0xE4BF: "phantoon", 0xDE3F: "draygon", 0xE17F: "ridley", 0xEC7F: "mb"}
+GREAT = {0xE2BF: "kraid", 0xE4BF: "phantoon", 0xDE3F: "draygon", 0xE17F: "ridley", 0xEC7F: "mb", 0xEEFF: "torizo", 0xEF7F: "gold"}
+STATUE = {"torizo": 0xB885, "gold": 0xC9E0}     # the picture of those that sit there until their item is taken
 TANK, DIES = 0x87E1, (0xAEE1, 0xB33D)
 KING = {ARMOS: "armos", LANMOLA: "lanmo", MOLDORM: "moldorm", AGAHNIM: "aga1", HELMASAUR: "helma", ARRGHUS: "arrghus",
         MOTHULA: "mothula", BLIND: "blind", KHOLDSTARE: "khold", VITREOUS: "vitty", TRINEXX: "trinexx", GANON: "ganon"}
@@ -88,7 +89,7 @@ def foe(enemy, beaten):
         if beaten & 2 or word < 0x8000 or word == TANK:
             return None
         falls = (DIES,)
-    elif beaten & bit:
+    elif beaten & bit or word == STATUE.get(name):
         return None
     return name, "falls" if any(a <= word < b for a, b in falls) else "wakes" if busy(enemy, beaten) else ""
 

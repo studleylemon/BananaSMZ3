@@ -4,7 +4,7 @@ import json
 import os
 import struct
 
-from . import bosses, ending, folk, glass, hands, pond
+from . import bosses, ending, folk, glass, hands, latch, pond
 from .mapmaker import PLACES, mask
 
 SPECIAL = {0x80: (0, 10, 12)}       # the grove of the Master Sword; the others lie by the waterfall
@@ -58,7 +58,7 @@ def ask(emu, flag, tell=None, more=()):
     whether he is dying)); tell("y", None, whether it would come if
     it was called now); tell("g", None, glass.look()); and
     tell("i", None, how they leave a place: (the seconds since the circle around Link began to close, None), or (0, the
-    room they are on the way to from another one), or None); tell("e", None, bosses.foe()); tell("l", None, bosses.snakes()); tell("q", None, how far the
+    room they are on the way to from another one), or None); tell("e", None, bosses.foe()); tell("l", None, bosses.snakes()); tell("t", None, whether a Metroid has Samus); tell("q", None, how far the
     ground shakes: (to the side, down)); tell("u", None, under()). more: what else to read at the same go, for tell("x", None, what
     was read): each question of its own takes the game's next frame"""
     parts = list(emu.sram_parts(flag, 2))
@@ -112,6 +112,9 @@ def ask(emu, flag, tell=None, more=()):
              (0, (b[0x90] | b[0x91] << 8) & 0x1FF) if on_way(b) else None)
         if game[0]:
             state, = struct.unpack("<H", got[ASKS[2]])
+            there = state == 8 and struct.unpack_from("<H", got[ASKS[3]])[0] in latch.ROOMS
+            if not 0x0C <= state <= 0x12:                       # (nor does it let go for the pause screen)
+                tell("t", None, there and latch.holds(emu.read(*latch.ENEMIES)))
             tell("s", None, struct.unpack_from("<H", got[ASKS[3]])[0] if state == 8 and lift == 1 else
                  struct.unpack("<H", got[MORE[2]])[0] if 9 <= state <= 11 else None)
             tell("g", None, glass.look(emu, state, struct.unpack_from("<H", got[ASKS[3]])[0],
@@ -120,6 +123,7 @@ def ask(emu, flag, tell=None, more=()):
         else:
             out = b[0] in (0x09, 0x15) and not b[0x0B] and b[0x7A] < 0x80
             tell("g", None, ("", 0, 0))
+            tell("t", None, False)
             tell("z", b[0x7A] >> 6 & 1 if out else None, bool(dark & 0x40) if out or b[0] in (0x07, 0x0B) else None)
     if game[0] == ending.CREDITS:
         return None

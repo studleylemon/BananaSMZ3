@@ -125,6 +125,7 @@ class Room:
         self.portal = None                  # where the mirror's portal is on the Light World
         self.starts = None                  # where they are about to begin in Zelda: (world, x, y), one of where.STARTS
         self.hand = None                    # what Link is to hold once they are back in Zelda: (item, emu.loads as it was told)
+        self.latched = False                # a Metroid has Samus
         self.snakes = None                  # bosses.snakes()'s answer, and when
         self.fallen = None                  # the last one that went down: (name, when)
         self.shakes, self.still = 0.0, (0, 0)       # when last the ground moved; how far it is off
@@ -445,6 +446,7 @@ class Room:
         self.trouble_at = 0.0
         self.linked = self.ran_out = False
         self.credits = None
+        self.latched = False
         self.alarm = self.foe = self.snakes = self.fallen = self.under = self.prized = self.handed = None
         self.still = 0, 0
         self.prizes.clear()
@@ -796,6 +798,11 @@ class Room:
         if side == "i":
             if more is not None and self.shuts is None and "REWIND" not in emu.held:
                 self.shuts = time.monotonic() - more[0], more[1]
+                self.moved()
+            return
+        if side == "t":
+            if more != self.latched:
+                self.latched = more
                 self.moved()
             return
         if side == "g":

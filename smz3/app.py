@@ -14,7 +14,7 @@ import zlib
 
 from . import emu as emu_mod
 from . import (
-    battery, bird, border, camp, credits, fanfare, finale, foes, folk, game, glass, hands, hints, hotkeys, icons, keyring, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, pond, prizes, qr, rest,
+    battery, bird, border, camp, credits, fanfare, finale, foes, folk, game, glass, hands, hints, hotkeys, icons, keyring, latch, launch, levels, logic, mapmaker, mapview, menus, music, names, net, players, pond, prizes, qr, rest,
     rom, route, summary, swords, sync, title, tour, ui, voyage, where)
 from .ui import (BLACK, BLUE, BOTH, DARK, DIM, FAINT, GOLD, GREEN, H, INK, LINE, METROID, ORANGE, PANEL, RAISED, RED,
                  W, ZELDA)
@@ -103,6 +103,7 @@ class App:
         self.flying = False                 # the bird was called, and hasn't set out with them yet
         self.bare = None                    # only that is drawn into the map's place: "map" or "camp", to keep a picture of it
         self.quake_at = 0.0                 # when the picture jumps next, while the ground shakes
+        self.latch = None                   # latch.Latch: a Metroid, while it has Samus
         self.glass = None                   # glass.Glass: that of the Glass Tunnel, while they are in it
         self.voyage = None                  # voyage.Voyage: the player is on the way to another world
         self.hot = None                     # what a hotkey just did: (icon, words, until when it shows)
@@ -410,6 +411,7 @@ class App:
                 self.voyage = bird.Swoop(now, r.flown) if to == "bird" else voyage.Voyage(to, now)
                 self.spread(now, self._voyage)
         self._pane(now, r)
+        self._bite(now, r)
         self._foes(now, r)
         self._camp(now, r)
         self._blades(now, r)
@@ -470,7 +472,8 @@ class App:
             elif f.settled(now) != f.still:
                 f.still, self.dirty = f.settled(now), True      # (from then on the gray is part of the page beneath)
         elif there and foes.begins(foe, now):
-            self.fight, self.dirty = (foes.Snakes if foe[0] == "lanmo" else foes.Fight)(foe[0], now), True
+            self.fight, self.dirty = (foes.Snakes if foe[0] == "lanmo" else foes.Strider if foe[0] in foes.PACE else foes.Fight)(
+                foe[0], now), True
         if not up or not self.settings["fanfare"]:
             self.feat = None
             if up:
@@ -676,6 +679,27 @@ class App:
         if had != (self.glass and (self.glass.what, self.glass.at)):
             self.over_due = now
 
+    def _bite(self, now, r):
+        """a Metroid that has Samus has this screen too"""
+        p = r and r.where
+        there = bool(p and self.game_up and self.settings["voyage"] and p["g"] == "s" and p.get("id") in latch.ROOMS and
+                     self.atlas.foe(latch.FILE))        # (asked for as they come in)
+        has = there and r.latched
+        if has and not self.latch:
+            self.latch, self.dirty = latch.Latch(now), True
+        if self.latch:
+            was = self.latch.left
+            self.latch.follow(has, now)
+            if was != self.latch.left:
+                self.over_due = now
+
+    def _latch(self, c):
+        if self.latch and isinstance(self.screen, RoomScreen):
+            if self.latch.draw(c, self.now, foes.recipes()[latch.FILE]["size"]):
+                self.animate(.04)
+            else:
+                self.latch = None
+
     def _glass(self, c):
         if self.glass and isinstance(self.screen, RoomScreen):
             more = self.glass.draw(c, self.now)
@@ -760,7 +784,7 @@ class App:
 
     def plain(self):
         """something can't be drawn: the game's page anew, without all that was open or on the way"""
-        self.party = self.launch = self.wait = self.voyage = self.glass = self.touch = self.focus = self.pressed = None
+        self.party = self.launch = self.wait = self.voyage = self.glass = self.latch = self.touch = self.focus = self.pressed = None
         if self.room:
             self.stack = self.stack[:1] + [RoomScreen(self, self.room)]
         self.dirty = True
@@ -874,6 +898,7 @@ class App:
             c.on_top(self._alarm)
         if self.game_up:
             c.on_top(self._glass)
+            c.on_top(self._latch)
         if self.voyage:
             c.on_top(self._voyage)
         if self.launch:
