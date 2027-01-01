@@ -178,10 +178,11 @@ WAYS = {
     0xD6D0: ("0 | i150", {"01": "Morph", "10": "Morph"}),
     0xD72A: ("0 | 1 2", {"01": ("True", "Gravity"), "10": "True"}),
     0xD78F: ("0 | 1 | i151", {"01": ("Gravity and (SpeedBooster and HiJump or Fly)", "Gravity"), "02": "Morph",
-                              "20": "Morph", "10": "True"}),
+                              "20": "Morph", "10": ("Gravity and (HiJump or Fly)", "Gravity")}),
     0xD7E4: ("0 1 2 i152 | 3", {"01": "True", "10": "True"}),
     0xD8C5: ("0 | 1", {"01": "UsePB", "10": "UsePB"}),
     0xD913: ("0 1 3 | 2", {"01": "Morph", "10": "Morph"}),
+    0xDA60: ("0 | 1", {"01": "True", "10": ("Gravity and (SpeedBooster and HiJump or Fly)", "Gravity")}),
     0xDA2B: ("0 | 1", {"01": "Morph", "10": "Morph"}),
     0xA66A: ("0 | 1 2", {"01": "Tokens >= TourianTokens", "10": "True"}),
 }
@@ -256,7 +257,8 @@ ABOVE = {0x9E52: (("0", -.5, .3, 2.4, 1.2),), 0xADAD: (("1", -.5, .4, 3.2, 1.6),
     0xD5A7: (("2", 2.62, -.3, 3.38, -.06), ("2", 2.5, -.3, 3.88, .56), ("0", -.38, -.05, -.12, .38),
              ("0", -.06, .01, .06, .56), ("4", 4.94, .08, 5.06, .56), ("1", .62, .51, 2.38, 1.56)),
     0xD646: (("3", .81, 2.08, 1.31, 2.56),),
-    0xD69A: (("0", -.19, 1.08, .31, 1.56),)}
+    0xD69A: (("0", -.19, 1.08, .31, 1.56),),
+    0xD78F: (("1", -.5, .7, .5, 2.5),), 0xDA60: (("1", -.5, .5, 1.5, 1.5),)}
 SHUT = {(0xC98E, 1), (0x93FE, 5), (0x9AD9, 6), (0x96BA, 1), (0x96BA, 4)}       # doors that never open from this side
 # where enemies that drop Power Bombs (2 in 100 or more), and come back, can be shot without running out of anything:
 # room -> its parts, as in WAYS -> what that takes, and what it takes for those that come out of a pipe without end.

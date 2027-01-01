@@ -1992,7 +1992,15 @@ class Play(unittest.TestCase):
         self.assertNotIn(0xA59F, held(1, bytes(flags)))
         self.assertNotIn(0xA59F, held(1, missile=5))
         self.assertIn(0xDA60, held(4, missile=5))
-        self.assertNotIn(0xDA60, held(4, missile=5, gravity=1))
+        self.assertIn(0xDA60, held(4, missile=5, gravity=1, morph=1, pb=5, screw=1))       # no way back up
+        self.assertIn(0xDA60, held(4, missile=5, gravity=1, hijump=1))
+        for up in {"space": 1}, {"morph": 1, "bombs": 1}, {"hijump": 1, "speed": 1}:
+            self.assertFalse({0xDA60, 0xD78F} & held(4, missile=5, gravity=1, **up))
+        self.assertIn(0xD78F, held(4, gravity=1, grapple=1))
+        said = lambda **have: {t[0]: t[3] for t in zebes.traps(have, b"", 4)}[0xDA60]
+        self.assertTrue(said().startswith("Gravity") and said(gravity=1).startswith("Missiles"))
+        self.assertTrue(said(gravity=1, missile=5).startswith("Space Jump"))
+        self.assertNotIn(0xD78F, held(4, gravity=1, hijump=1))
         for r, ((area, x, y, w, h), *_) in zebes.TRAPS.items():
             bx, by, ex, ey = mapview.BOUNDS[area]
             self.assertTrue(r in names.ROOMS and bx <= x and by <= y and x + w - 1 <= ex and y + h - 1 <= ey, hex(r))

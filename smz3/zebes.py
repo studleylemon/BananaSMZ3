@@ -55,8 +55,10 @@ _blast = lambda h: h("morph") and (h("bombs") or h("pb"))
 _hurt = lambda h: h("missile") or h("super") or h("charge")
 _BLAST, _HURT = "Morph Ball, and Bombs or Power Bombs", "Missiles, Supers or Charge Beam"
 _never = lambda h: False
-# room: (area, x, y, w, h), what lets one out again in words, and asked of h(item); the doors that, once opened, stay
-# open; the bit that its boss is beaten (area, bit); and when there is no way in that far, so no danger
+# up out of Draygon's room, and from the bottom of the one before it
+_fly = lambda h: h("space") or h("morph") and h("bombs")
+# room: (area, x, y, w, h), what lets one out again in words (or asked of h, what of it is missing), and asked of
+# h(item); the doors that, once opened, stay open; the bit that its boss is beaten (area, bit); and when there is no way in that far, so no danger
 TRAPS = {
     0x9B9D: ((1, 6, 5, 3, 1), _BLAST, _blast, (0x25,), None, _never),
     0x9BC8: ((1, 10, 4, 3, 2), _BLAST, _blast, (), None, _never),
@@ -75,8 +77,12 @@ TRAPS = {
     0xA98D: ((2, 12, 11, 8, 1), _HURT, _hurt, (), (2, 2), _never),
     0xD95E: ((4, 24, 9, 2, 1), _HURT, _hurt, (), (4, 2), _never),
     0xB32E: ((2, 23, 17, 1, 2), _HURT, _hurt, (), (2, 1), _never),
-    0xDA60: ((4, 39, 10, 2, 2), "Gravity, and Missiles, Supers or Charge", lambda h: h("gravity") and _hurt(h), (),
-             None, _never),
+    0xDA60: ((4, 39, 10, 2, 2), lambda h: "Gravity, and Space Jump or Bombs" if not h("gravity") else
+             _HURT if not _hurt(h) else "Space Jump, Bombs, or Hi-Jump and Speed",
+             lambda h: h("gravity") and _hurt(h) and (_fly(h) or h("hijump") and h("speed")), (), None, _never),
+    0xD78F: ((4, 41, 9, 1, 2), lambda h: "Gravity, and Space Jump or Bombs" if not h("gravity") else
+             "Space Jump, Bombs or Hi-Jump",
+             lambda h: h("gravity") and (_fly(h) or h("hijump")), (), None, _never),
 }
 
 
@@ -90,5 +96,5 @@ def traps(have, flags, area):
             continue
         if flags and (boss and flags[boss[0]] & boss[1] or any(flags[0x88 + (d >> 3)] >> (d & 7) & 1 for d in doors)):
             continue
-        out.append((r, ROOMS[r], box[1:], words))
+        out.append((r, ROOMS[r], box[1:], words(h) if callable(words) else words))
     return out
